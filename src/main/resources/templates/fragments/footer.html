@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<footer th:fragment="footer" class="mt-auto border-top bg-body py-4">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between gap-2 text-body-secondary small">
+        <span>© <span th:text="${#dates.year(#dates.createNow())}">2026</span> КиноБрони</span>
+        <span>Бронирование билетов онлайн</span>
+    </div>
+</footer>
+</body>
+</html>
+

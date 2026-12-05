@@ -1,0 +1,36 @@
+:root {
+    --kb-accent: #ffc107;
+    --kb-hero-start: #24143d;
+    --kb-hero-end: #5b236d;
+}
+
+body {
+    min-width: 320px;
+}
+
+.hero-panel {
+    background:
+        radial-gradient(circle at 85% 20%, rgb(255 193 7 / 22%), transparent 34%),
+        linear-gradient(135deg, var(--kb-hero-start), var(--kb-hero-end));
+}
+
+.hero-panel .lead {
+    color: rgb(255 255 255 / 82%);
+}
+
+.empty-state {
+    border-style: dashed !important;
+}
+
+#main-content:focus {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

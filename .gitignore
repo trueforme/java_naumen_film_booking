@@ -1,0 +1,10 @@
+my_scripts/
+target/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+*.log
+

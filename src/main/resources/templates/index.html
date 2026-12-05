@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head>
+    <title>Главная — КиноБрони</title>
+</head>
+<body>
+<main>
+    <section class="hero-panel rounded-4 p-4 p-md-5 mt-3 mb-4 text-white shadow-sm">
+        <div class="col-lg-7">
+            <p class="text-uppercase fw-semibold small mb-2">Кинотеатр рядом</p>
+            <h1 class="display-5 fw-bold">Выберите фильм и забронируйте лучшие места</h1>
+            <p class="lead mb-4">Актуальное расписание, свободные места и ваши бронирования — в одном месте.</p>
+            <a class="btn btn-warning btn-lg" th:href="@{/movies}" href="/movies">Смотреть афишу</a>
+        </div>
+    </section>
+
+    <section aria-labelledby="upcoming-title">
+        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+            <h2 id="upcoming-title" class="h3 mb-0">Ближайшие сеансы</h2>
+            <a th:href="@{/movies}" href="/movies">Вся афиша</a>
+        </div>
+
+        <div class="empty-state rounded-3 border bg-body p-4 text-center">
+            <h3 class="h5">Расписание скоро появится</h3>
+            <p class="text-body-secondary mb-0">Здесь будут показаны ближайшие доступные сеансы.</p>
+        </div>
+    </section>
+</main>
+</body>
+</html>
+

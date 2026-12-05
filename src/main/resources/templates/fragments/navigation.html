@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="navigation">
+    <nav class="navbar navbar-expand-lg bg-dark shadow-sm" data-bs-theme="dark" aria-label="Основная навигация">
+        <div class="container">
+            <a class="navbar-brand fw-semibold" th:href="@{/}" href="/">КиноБрони</a>
+            <button class="navbar-toggler"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#main-navigation"
+                    aria-controls="main-navigation"
+                    aria-expanded="false"
+                    aria-label="Открыть меню">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div id="main-navigation" class="collapse navbar-collapse">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/movies}" href="/movies">Афиша</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/account/bookings}" href="/account/bookings">Мои бронирования</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/admin}" href="/admin">Администрирование</a>
+                    </li>
+                </ul>
+
+                <div class="d-flex gap-2">
+                    <a class="btn btn-outline-light btn-sm" th:href="@{/login}" href="/login">Войти</a>
+                    <a class="btn btn-warning btn-sm" th:href="@{/register}" href="/register">Регистрация</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+</header>
+</body>
+</html>
+
