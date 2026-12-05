@@ -1,4 +1,16 @@
 spring:
   application:
     name: film-booking
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kinobroni}
+    username: ${DB_USERNAME:kinobroni}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
 

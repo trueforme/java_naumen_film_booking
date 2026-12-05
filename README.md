@@ -7,17 +7,24 @@
 ## Требования
 
 - JDK 21
-- подключение к интернету при первой сборке, чтобы Maven загрузил зависимости
+- Docker с Docker Compose
+- интернет для первой загрузки зависимостей и Docker-образов
 
 Устанавливать Maven отдельно не требуется: в репозитории есть Maven Wrapper.
 
 ## Запуск
 
+Выполняйте команды из папки проекта в одном терминале. Docker должен быть запущен.
+
+`DB_PASSWORD` обязателен. По умолчанию: `DB_USERNAME=kinobroni`,
+`DB_URL=jdbc:postgresql://localhost:5432/kinobroni`.
+При повторном запуске используйте тот же пароль БД.
+
 ### Windows PowerShell
 
-Если `java -version` уже показывает Java 21:
-
 ```powershell
+$env:DB_PASSWORD = 'укажите-свой-пароль'
+docker compose up -d --wait db
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -32,8 +39,12 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ### macOS
 
 ```bash
+export DB_PASSWORD='укажите-свой-пароль'
+docker compose up -d --wait db
 ./mvnw spring-boot:run
 ```
+
+Остановить PostgreSQL с сохранением данных: `docker compose stop db`.
 
 После запуска главная страница доступна по адресу <http://localhost:8080/>.
 
@@ -45,8 +56,13 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Проверки
 
+Docker должен быть запущен. Тесты создают отдельную PostgreSQL через Testcontainers.
+Compose и переменные подключения не нужны.
+
 ```powershell
 .\mvnw.cmd test
 ```
 
-Тесты проверяют загрузку Spring-контекста и ответ главной страницы на `GET /`.
+На macOS: `./mvnw test`.
+
+Проверяются главная страница, запуск приложения, миграции, ограничения БД и репозитории.
