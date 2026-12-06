@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Все бронирования — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('bookings')}"></nav>
+    <h1 class="h2">Все бронирования</h1>
+    <p class="text-body-secondary">Всего: <span th:text="${page.totalElements}"></span>. Время указано в UTC.</p>
+    <div th:if="${page.empty}" class="empty-state border rounded p-4">
+        <p>На этой странице бронирований нет.</p>
+        <a th:if="${page.totalElements > 0}" th:href="@{/admin/bookings(page=0,size=${page.size})}">К первой странице</a>
+    </div>
+    <div th:unless="${page.empty}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr>
+                <th>Номер и дата создания</th><th>Пользователь</th><th>Фильм и сеанс</th>
+                <th>Зал</th><th>Места</th><th>Сумма</th><th>Статус</th>
+            </tr></thead>
+            <tbody><tr th:each="booking : ${page.content}">
+                <td>
+                    <a th:href="@{/admin/bookings/{id}(id=${booking.id})}"><code th:text="${booking.number}"></code></a>
+                    <div class="small text-body-secondary" th:text="${dateTimeFormat.format(booking.createdAt)}"></div>
+                </td>
+                <td th:text="${booking.user.login}"></td>
+                <td><span th:text="${booking.screening.movieTitle}"></span>
+                    <div class="small text-body-secondary" th:text="${dateTimeFormat.format(booking.screening.startsAt)}"></div>
+                </td>
+                <td th:text="${booking.screening.hallName}"></td>
+                <td><span th:each="seat : ${booking.seats}" class="badge text-bg-light me-1"
+                          th:text="${'Ряд ' + seat.rowNumber + ', место ' + seat.seatNumber}"></span></td>
+                <td class="text-nowrap" th:text="${#numbers.formatDecimal(booking.totalPrice, 1, 2)}"></td>
+                <td><span class="badge"
+                          th:classappend="${booking.status.name() == 'ACTIVE'} ? 'text-bg-success' : 'text-bg-secondary'"
+                          th:text="${booking.status.name() == 'ACTIVE'} ? 'Действующая' : 'Отменена'"></span></td>
+            </tr></tbody>
+        </table>
+    </div>
+    <nav th:unless="${page.empty}" class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+         aria-label="Страницы бронирований">
+        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/bookings(page=${page.number - 1},size=${page.size})}">Назад</a>
+        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/bookings(page=${page.number + 1},size=${page.size})}">Далее</a>
+    </nav>
+</main>
+</body>
+</html>

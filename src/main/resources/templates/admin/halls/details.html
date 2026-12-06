@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title th:text="${layout.hall.name + ' — КиноБрони'}"></title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('halls')}"></nav>
+    <h1 class="h2" th:text="${layout.hall.name}"></h1>
+    <p class="text-body-secondary">
+        Рядов: <span th:text="${layout.rows.size()}"></span>, мест: <span th:text="${seatCount}"></span>
+        <span th:if="${layout.hall.archived}" class="badge text-bg-secondary">Архивный зал</span>
+    </p>
+    <div th:unless="${layout.hall.archived}" class="d-flex flex-wrap gap-2 mb-4">
+        <a th:unless="${layout.hall.editingLocked}" class="btn btn-outline-secondary"
+           th:href="@{/admin/halls/{id}/edit(id=${layout.hall.id})}">Редактировать</a>
+        <button th:if="${layout.hall.editingLocked}" class="btn btn-outline-secondary" type="button" disabled>Редактировать</button>
+        <form method="post" th:action="@{/admin/halls/{id}/archive(id=${layout.hall.id})}">
+            <button type="submit" class="btn btn-outline-secondary">Архивировать зал</button>
+        </form>
+    </div>
+    <form th:if="${layout.hall.archived}" method="post" class="mb-4"
+          th:action="@{/admin/halls/{id}/restore(id=${layout.hall.id})}">
+        <button type="submit" class="btn btn-warning">Разархивировать зал</button>
+    </form>
+    <p th:if="${layout.hall.editingLocked and !layout.hall.archived}" class="text-body-secondary">
+        Для зала уже есть сеансы — редактирование недоступно
+    </p>
+    <section class="hall-schema card card-body" aria-labelledby="layout-title">
+        <h2 id="layout-title" class="h4">Схема зала</h2>
+        <div class="hall-plan">
+            <div class="hall-screen bg-secondary-subtle rounded text-center p-2">Экран</div>
+            <div class="hall-row-numbers d-flex flex-column gap-2">
+                <span th:each="row : ${layout.rows}" class="hall-row-number text-nowrap"
+                      th:text="${'Ряд ' + row.number}"></span>
+            </div>
+            <div class="hall-scroll overflow-auto pb-2" data-hall-scroll>
+                <div class="hall-layout">
+                    <div th:each="row : ${layout.rows}" class="hall-row-seats mb-2">
+                        <span th:each="seat : ${row.seats}" class="hall-seat badge p-2"
+                              th:text="${seat.number}" th:attr="data-seat-id=${seat.id}"
+                              th:title="${'Ряд ' + row.number + ', место ' + seat.number}"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+    <script th:src="@{/js/admin-halls.js}" defer></script>
+</main>
+</body>
+</html>

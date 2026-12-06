@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Администрирование — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('home')}"></nav>
+    <h1 class="h2 mb-4">Администрирование</h1>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <section class="card h-100"><div class="card-body">
+                <h2 class="h4">Залы</h2>
+                <p>Создание залов, схема мест и архивирование.</p>
+                <a class="btn btn-warning" th:href="@{/admin/halls}">Управление залами</a>
+            </div></section>
+        </div>
+        <div class="col-md-6">
+            <section class="card h-100"><div class="card-body">
+                <h2 class="h4">Бронирования</h2>
+                <p>Бронирования всех пользователей и их детали.</p>
+                <a class="btn btn-warning" th:href="@{/admin/bookings}">Все бронирования</a>
+            </div></section>
+        </div>
+    </div>
+</main>
+</body>
+</html>

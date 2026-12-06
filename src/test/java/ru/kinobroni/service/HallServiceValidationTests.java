@@ -1,6 +1,7 @@
 package ru.kinobroni.service;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,6 @@ class HallServiceValidationTests {
 
     private static Stream<List<Integer>> invalidLayouts() {
         return Stream.of(null, List.of(), List.of(0), List.of(-1), Arrays.asList(2, null),
-                List.of(6_000, 6_000), List.of(Integer.MAX_VALUE));
+                List.of(101), Collections.nCopies(101, 1), List.of(Integer.MAX_VALUE));
     }
 }

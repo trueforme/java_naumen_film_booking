@@ -1,6 +1,11 @@
 spring:
   application:
     name: film-booking
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/kinobroni}
     username: ${DB_USERNAME:kinobroni}
@@ -13,4 +18,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+
+server:
+  servlet:
+    session:
+      tracking-modes: cookie
 

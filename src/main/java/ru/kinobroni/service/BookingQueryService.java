@@ -52,10 +52,10 @@ public class BookingQueryService {
 
     private void validatePage(int page, int size) {
         if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("Размер страницы должен быть от 1 до " + MAX_PAGE_SIZE);
+            throw new InputValidationException("Размер страницы должен быть от 1 до " + MAX_PAGE_SIZE);
         }
         if (page < 0 || (long) page * size > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("Недопустимый номер страницы");
+            throw new InputValidationException("Недопустимый номер страницы");
         }
     }
 

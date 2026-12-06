@@ -2,6 +2,12 @@
     --kb-accent: #ffc107;
     --kb-hero-start: #24143d;
     --kb-hero-end: #5b236d;
+    --bs-link-color: var(--kb-hero-end);
+    --bs-link-color-rgb: 91, 35, 109;
+    --bs-link-hover-color: var(--kb-hero-start);
+    --bs-link-hover-color-rgb: 36, 20, 61;
+    --bs-code-color: var(--kb-hero-end);
+    --bs-focus-ring-color: rgba(var(--bs-link-color-rgb), .25);
 }
 
 body {
@@ -20,6 +26,93 @@ body {
 
 .empty-state {
     border-style: dashed !important;
+}
+
+.admin-navigation {
+    --bs-nav-pills-link-active-bg: var(--kb-accent);
+    --bs-nav-pills-link-active-color: var(--bs-dark);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--bs-dark);
+}
+
+.form-control:focus,
+.form-check-input:focus {
+    border-color: var(--kb-hero-end);
+    box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color);
+}
+
+.form-check-input:checked {
+    background-color: var(--kb-hero-end);
+    border-color: var(--kb-hero-end);
+}
+
+.hall-form {
+    max-width: 42rem;
+}
+
+.hall-row-label {
+    flex: 0 0 5rem;
+}
+
+.hall-row-input {
+    min-width: 0;
+    max-width: 8rem;
+}
+
+.hall-row-control {
+    flex: 1;
+    min-width: 0;
+}
+
+.hall-schema {
+    width: 100%;
+}
+
+.hall-plan {
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 1.5rem 1rem;
+}
+
+.hall-screen {
+    grid-column: 2;
+}
+
+.hall-row-numbers {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.hall-scroll {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+.hall-layout {
+    min-width: max-content;
+}
+
+.hall-row-number {
+    display: flex;
+    align-items: center;
+    min-height: 1.75rem;
+}
+
+.hall-row-seats {
+    display: flex;
+    justify-content: center;
+    gap: .5rem;
+    min-height: 1.75rem;
+}
+
+.hall-seat {
+    min-width: 2.5rem;
+    background-color: var(--kb-hero-end);
 }
 
 #main-content:focus {

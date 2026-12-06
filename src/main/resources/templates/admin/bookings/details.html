@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Бронирование — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('bookings')}"></nav>
+    <h1 class="h2">Бронирование <code class="fs-5" th:text="${booking.number}"></code></h1>
+    <p class="text-body-secondary">Время указано в UTC.</p>
+    <dl class="row">
+        <dt class="col-sm-3">Пользователь</dt><dd class="col-sm-9" th:text="${booking.user.login}"></dd>
+        <dt class="col-sm-3">Фильм</dt><dd class="col-sm-9" th:text="${booking.screening.movieTitle}"></dd>
+        <dt class="col-sm-3">Зал</dt><dd class="col-sm-9" th:text="${booking.screening.hallName}"></dd>
+        <dt class="col-sm-3">Начало сеанса</dt>
+        <dd class="col-sm-9" th:text="${dateTimeFormat.format(booking.screening.startsAt)}"></dd>
+        <dt class="col-sm-3">Окончание сеанса</dt>
+        <dd class="col-sm-9" th:text="${dateTimeFormat.format(booking.screening.endsAt)}"></dd>
+        <dt class="col-sm-3">Статус брони</dt>
+        <dd class="col-sm-9" th:text="${booking.status.name() == 'ACTIVE'} ? 'Действующая' : 'Отменена'"></dd>
+        <dt class="col-sm-3">Создано</dt>
+        <dd class="col-sm-9" th:text="${dateTimeFormat.format(booking.createdAt)}"></dd>
+        <dt th:if="${booking.cancelledAt != null}" class="col-sm-3">Отменено</dt>
+        <dd th:if="${booking.cancelledAt != null}" class="col-sm-9"
+            th:text="${dateTimeFormat.format(booking.cancelledAt)}"></dd>
+        <dt th:if="${booking.cancellationReason != null}" class="col-sm-3">Причина отмены</dt>
+        <dd th:if="${booking.cancellationReason != null}" class="col-sm-9" th:text="${booking.cancellationReason}"></dd>
+    </dl>
+    <p th:if="${booking.screening.status.name() == 'CANCELLED'}" class="alert alert-secondary">Сеанс отменён.</p>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <caption>Сохранённые места и цены бронирования</caption>
+            <thead><tr><th>Ряд</th><th>Место</th><th>Цена</th></tr></thead>
+            <tbody><tr th:each="seat : ${booking.seats}">
+                <td th:text="${seat.rowNumber}"></td><td th:text="${seat.seatNumber}"></td>
+                <td th:text="${#numbers.formatDecimal(seat.price, 1, 2)}"></td>
+            </tr></tbody>
+            <tfoot><tr><th colspan="2">Итого</th>
+                <td th:text="${#numbers.formatDecimal(booking.totalPrice, 1, 2)}"></td>
+            </tr></tfoot>
+        </table>
+    </div>
+    <a class="btn btn-outline-secondary" th:href="@{/admin/bookings}">К списку бронирований</a>
+</main>
+</body>
+</html>

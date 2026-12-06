@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Ошибка — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <h1 class="h2">Не удалось открыть страницу</h1>
+    <p class="text-body-secondary" th:text="${'Код ошибки: ' + status}"></p>
+    <p th:if="${errorDetail != null}" th:text="${errorDetail}"></p>
+    <div th:unless="${errorDetail != null}" th:switch="${status}">
+        <p th:case="401">Для доступа требуется вход администратора</p>
+        <p th:case="403">Нет доступа к операции, обновите страницу или войдите как администратор</p>
+        <p th:case="404">Страница не найдена</p>
+        <p th:case="*">Не удалось выполнить операцию, попробуйте позже</p>
+    </div>
+    <a class="btn btn-warning" th:href="@{/}">На главную</a>
+</main>
+</body>
+</html>

@@ -1,5 +1,5 @@
 package ru.kinobroni.service.dto;
 
-/** Краткие данные зала для списка. */
-public record HallSummary(long id, String name, boolean archived) {
+/** Данные зала; редактирование блокируется при архивировании или наличии сеансов. */
+public record HallSummary(long id, String name, boolean archived, boolean editingLocked) {
 }

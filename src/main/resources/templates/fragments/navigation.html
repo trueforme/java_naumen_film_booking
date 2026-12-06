@@ -24,7 +24,9 @@
                         <a class="nav-link" th:href="@{/account/bookings}" href="/account/bookings">Мои бронирования</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" th:href="@{/admin}" href="/admin">Администрирование</a>
+                        <a class="nav-link" th:classappend="${activeSection == 'admin'} ? 'active text-warning fw-semibold'"
+                           th:attr="aria-current=${activeSection == 'admin'} ? 'true' : null"
+                           th:href="@{/admin}" href="/admin">Администрирование</a>
                     </li>
                 </ul>
 

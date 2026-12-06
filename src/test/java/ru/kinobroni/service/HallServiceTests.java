@@ -1,6 +1,7 @@
 package ru.kinobroni.service;
 
 import jakarta.persistence.EntityManager;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +64,14 @@ class HallServiceTests {
     }
 
     @Test
+    void acceptsMaximumRowsAndSeatsPerRow() {
+        HallLayout rows = service.createHall("Много рядов", Collections.nCopies(100, 1));
+        HallLayout seats = service.createHall("Длинный ряд", List.of(100));
+        assertThat(rows.rows()).hasSize(100);
+        assertThat(seats.rows().getFirst().seats()).hasSize(100);
+    }
+
+    @Test
     void replacesLayoutBeforeScreeningsExist() {
         HallLayout original = service.createHall("Зал", List.of(2, 2));
         HallLayout updated = service.updateHall(original.hall().id(), " Новый зал ", List.of(3));
@@ -91,23 +100,30 @@ class HallServiceTests {
         HallLayout original = service.createHall("Зал", List.of(2, 2));
         createScreening(original.hall().id(), status);
 
+        assertThat(service.getLayout(original.hall().id()).hall().editingLocked()).isTrue();
+        assertThat(service.listHalls(false).getFirst().editingLocked()).isTrue();
+
         assertThatIllegalStateException()
                 .isThrownBy(() -> service.updateHall(original.hall().id(), "Другое название", List.of(3)))
                 .withMessageContaining("созданы сеансы");
-        assertThat(service.getLayout(original.hall().id())).isEqualTo(original);
+        assertThat(service.getLayout(original.hall().id()).rows()).isEqualTo(original.rows());
+        assertThat(service.getLayout(original.hall().id()).hall().name()).isEqualTo(original.hall().name());
     }
 
-    @Test
-    void renamesHallWithScreeningsWithoutChangingSeats() {
+    @ParameterizedTest
+    @EnumSource(ScreeningStatus.class)
+    void rejectsRenamingHallWithScreenings(ScreeningStatus status) {
         HallLayout original = service.createHall("Зал", List.of(2, 3));
-        createScreening(original.hall().id(), ScreeningStatus.SCHEDULED);
+        createScreening(original.hall().id(), status);
 
-        HallLayout updated = service.updateHall(original.hall().id(), "Большой зал", List.of(2, 3));
+        assertThatIllegalStateException()
+                .isThrownBy(() -> service.updateHall(original.hall().id(), "Большой зал", List.of(2, 3)))
+                .withMessageContaining("уже созданы сеансы");
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(service.getLayout(original.hall().id())).isEqualTo(updated);
-        assertThat(updated.hall().name()).isEqualTo("Большой зал");
+        HallLayout updated = service.getLayout(original.hall().id());
+        assertThat(updated.hall().name()).isEqualTo("Зал");
         assertThat(updated.rows()).isEqualTo(original.rows());
     }
 
@@ -133,6 +149,27 @@ class HallServiceTests {
                 Long.class, original.hall().id())).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @EnumSource(ScreeningStatus.class)
+    void restoresHallWithoutRemovingHistoryOrUnlockingEditing(ScreeningStatus status) {
+        HallLayout original = service.createHall("Зал", List.of(2, 3));
+        createScreening(original.hall().id(), status);
+        service.archiveHall(original.hall().id());
+
+        HallSummary restored = service.restoreHall(original.hall().id());
+        assertThat(service.restoreHall(original.hall().id())).isEqualTo(restored);
+        entityManager.flush();
+        entityManager.clear();
+
+        HallLayout loaded = service.getLayout(original.hall().id());
+        assertThat(loaded.hall().archived()).isFalse();
+        assertThat(loaded.hall().editingLocked()).isTrue();
+        assertThat(loaded.rows()).isEqualTo(original.rows());
+        assertThat(service.listHalls(false)).extracting(HallSummary::id).contains(original.hall().id());
+        assertThat(jdbc.queryForObject("SELECT status FROM screenings WHERE hall_id = ?",
+                String.class, original.hall().id())).isEqualTo(status.name());
+    }
+
     @Test
     void rejectsEditingArchivedHall() {
         HallLayout original = service.createHall("Зал", List.of(2));
@@ -143,6 +180,20 @@ class HallServiceTests {
                 .withMessageContaining("Архивный зал");
         assertThat(service.getLayout(original.hall().id()).rows()).isEqualTo(original.rows());
         assertThat(service.getLayout(original.hall().id()).hall().name()).isEqualTo("Зал");
+    }
+
+    @Test
+    void renamesHallBeforeScreeningsWithoutChangingSeats() {
+        HallLayout original = service.createHall("Зал", List.of(2, 3));
+
+        service.updateHall(original.hall().id(), " Новое название ", List.of(2, 3));
+        entityManager.flush();
+        entityManager.clear();
+
+        HallLayout updated = service.getLayout(original.hall().id());
+        assertThat(updated.hall().name()).isEqualTo("Новое название");
+        assertThat(updated.hall().editingLocked()).isFalse();
+        assertThat(updated.rows()).isEqualTo(original.rows());
     }
 
     @Test
@@ -161,6 +212,7 @@ class HallServiceTests {
         assertThatThrownBy(() -> service.updateHall(missingId, "Зал", List.of(1)))
                 .isInstanceOf(HallNotFoundException.class);
         assertThatThrownBy(() -> service.archiveHall(missingId)).isInstanceOf(HallNotFoundException.class);
+        assertThatThrownBy(() -> service.restoreHall(missingId)).isInstanceOf(HallNotFoundException.class);
     }
 
     private List<Long> seatIds(HallLayout layout) {

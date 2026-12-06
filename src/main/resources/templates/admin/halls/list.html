@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Залы — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('halls')}"></nav>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <h1 class="h2 mb-0">Залы</h1>
+        <a class="btn btn-warning" th:href="@{/admin/halls/new}">Создать зал</a>
+    </div>
+    <form method="get" th:action="@{/admin/halls}" class="mb-3" data-auto-submit>
+        <div class="form-check">
+            <input id="includeArchived" class="form-check-input" type="checkbox" name="includeArchived"
+                   value="true" th:checked="${includeArchived}">
+            <label class="form-check-label" for="includeArchived">Показать архивные</label>
+        </div>
+    </form>
+    <p th:if="${#lists.isEmpty(halls)}" class="empty-state border rounded p-4">Залов пока нет</p>
+    <div th:unless="${#lists.isEmpty(halls)}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Название</th><th>Статус</th><th>Действия</th></tr></thead>
+            <tbody><tr th:each="hall : ${halls}">
+                <td><a th:href="@{/admin/halls/{id}(id=${hall.id})}" th:text="${hall.name}"></a></td>
+                <td><span class="badge" th:classappend="${hall.archived} ? 'text-bg-secondary' : 'text-bg-success'"
+                          th:text="${hall.archived} ? 'Архивный' : 'Действующий'"></span></td>
+                <td>
+                    <a th:if="${!hall.editingLocked}" class="btn btn-sm btn-outline-secondary"
+                       th:href="@{/admin/halls/{id}/edit(id=${hall.id})}">Редактировать</a>
+                    <div th:if="${hall.editingLocked and !hall.archived}">
+                        <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Редактировать</button>
+                        <div class="small text-body-secondary mt-1">Уже есть сеансы — редактирование недоступно</div>
+                    </div>
+                    <form th:if="${hall.archived}" method="post" th:action="@{/admin/halls/{id}/restore(id=${hall.id})}">
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Разархивировать</button>
+                    </form>
+                </td>
+            </tr></tbody>
+        </table>
+    </div>
+    <script th:src="@{/js/admin-halls.js}" defer></script>
+</main>
+</body>
+</html>

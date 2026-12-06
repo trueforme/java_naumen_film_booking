@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title th:text="${formTitle + ' — КиноБрони'}"></title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('halls')}"></nav>
+    <h1 class="h2 mb-3" th:text="${formTitle}"></h1>
+    <p th:if="${archived}" class="alert alert-secondary">Редактирование архивного зала недоступно</p>
+    <p th:if="${editingLocked and !archived}" class="alert alert-secondary">Для зала уже есть сеансы — редактирование недоступно</p>
+    <form method="post" th:action="${editing} ? @{/admin/halls/{id}(id=${hallId})} : @{/admin/halls}"
+          th:object="${form}" class="hall-form card card-body" novalidate>
+        <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger" role="alert">
+            <p th:each="error : ${#fields.globalErrors()}" th:text="${error}" class="mb-0"></p>
+        </div>
+        <fieldset th:disabled="${editingLocked}">
+            <div class="mb-3">
+                <label for="name" class="form-label">Название</label>
+                <input id="name" th:field="*{name}" class="form-control" th:errorclass="is-invalid"
+                       data-max-length="100" data-validate aria-describedby="name-error" required>
+                <div id="name-error" class="invalid-feedback" aria-live="polite">
+                    <span th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></span>
+                </div>
+            </div>
+            <fieldset class="mb-3" data-hall-editor aria-labelledby="layoutLabel">
+                <div id="layoutLabel" class="form-label">Места по рядам</div>
+                <div th:unless="${editingLocked}" data-hall-bulk hidden>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="rowCount" class="form-label">Количество рядов</label>
+                            <input id="rowCount" class="form-control" type="number" min="1" max="100"
+                                   step="1" value="1" required data-row-count data-validate aria-describedby="rowCount-error"
+                                   th:classappend="${#fields.hasErrors('seatsPerRow')} ? 'is-invalid'">
+                            <div id="rowCount-error" class="invalid-feedback" aria-live="polite">
+                                <span th:if="${#fields.hasErrors('seatsPerRow')}" th:errors="*{seatsPerRow}"></span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label for="defaultSeats" class="form-label">Мест в каждом ряду</label>
+                            <input id="defaultSeats" class="form-control" type="number" min="1" max="100"
+                                   step="1" value="8" required data-default-seats data-validate aria-describedby="defaultSeats-error">
+                            <div id="defaultSeats-error" class="invalid-feedback" aria-live="polite"></div>
+                        </div>
+                    </div>
+                </div>
+                <p class="small text-body-secondary my-2" data-hall-total aria-live="polite"></p>
+                <details data-row-details th:open="${#fields.hasErrors('seatsPerRow*')}">
+                    <summary class="mb-2" th:text="${editingLocked} ? 'Посмотреть ряды' : 'Настроить отдельные ряды'"></summary>
+                    <div class="d-flex flex-column gap-2" role="group" aria-labelledby="layoutLabel" data-hall-rows>
+                        <div th:each="count, row : *{seatsPerRow}" class="d-flex align-items-start gap-2">
+                            <label class="hall-row-label pt-2 mb-0" th:for="${'row-seats-' + row.index}"
+                                   th:text="${'Ряд ' + row.count}"></label>
+                            <div class="hall-row-control">
+                                <input type="number" th:field="*{seatsPerRow[__${row.index}__]}" th:id="${'row-seats-' + row.index}"
+                                       class="hall-row-input form-control" th:errorclass="is-invalid" min="1" max="100"
+                                       step="1" placeholder="8" required data-validate
+                                       th:attr="aria-describedby=${'row-seats-' + row.index + '-error'}">
+                                <div th:id="${'row-seats-' + row.index + '-error'}" class="invalid-feedback"
+                                     data-field-error aria-live="polite">
+                                    <span th:errors="*{seatsPerRow[__${row.index}__]}"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </fieldset>
+            <p th:unless="${editingLocked}" class="small text-body-secondary mb-2">После создания сеансов зал нельзя редактировать</p>
+            <button type="submit" class="btn btn-warning" th:unless="${editingLocked}"
+                    th:text="${editing} ? 'Сохранить' : 'Создать'" data-hall-save></button>
+        </fieldset>
+        <a class="mt-3" th:href="@{/admin/halls}">К списку залов</a>
+    </form>
+    <script th:src="@{/js/admin-halls.js}" defer></script>
+</main>
+</body>
+</html>
