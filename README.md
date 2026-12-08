@@ -14,11 +14,10 @@
 
 ## Запуск
 
-Выполняйте команды из папки проекта в одном терминале. Docker должен быть запущен.
 
 `DB_PASSWORD` обязателен. По умолчанию: `DB_USERNAME=kinobroni`,
 `DB_URL=jdbc:postgresql://localhost:5432/kinobroni`.
-При повторном запуске используйте тот же пароль БД.
+При повторном запуске нужно использовать тот же пароль БД.
 
 ### Windows PowerShell
 
@@ -72,20 +71,24 @@ Compose и переменные подключения не нужны.
 - `/admin/bookings` — все бронирования; `/admin/bookings/{id}` — детали.
 
 Страницы и API требуют роль `ADMIN`. Вход через `/login` использует аккаунты из БД;
-для проверки с готовым администратором используйте локальный режим ниже.
+для проверки с готовым администратором доступен локальный режим.
+
+### Первый администратор
+
+При запуске через Maven или Docker Compose первый `ADMIN` создаётся из `BOOTSTRAP_ADMIN_LOGIN` и `BOOTSTRAP_ADMIN_PASSWORD`.
 
 ### Локальная проверка
 
 Запуск с тестовым администратором и временной PostgreSQL. Compose и `DB_PASSWORD` не нужны.
 
 ```bash
-export PREVIEW_PASSWORD='укажите-пароль-для-проверки'
+export PREVIEW_PASSWORD='пароль-для-проверки'
 ./mvnw spring-boot:test-run -Dspring-boot.run.main-class=ru.kinobroni.LocalPreviewApplication
 ```
 
-В PowerShell: `$env:PREVIEW_PASSWORD = 'укажите-пароль-для-проверки'` и `./mvnw.cmd` вместо `./mvnw`.
+В PowerShell: `$env:PREVIEW_PASSWORD = 'пароль-для-проверки'` и `./mvnw.cmd` вместо `./mvnw`.
 
-Откройте <http://localhost:8080/admin>: логин `preview`, пароль из `PREVIEW_PASSWORD`.
+Адрес админки: <http://localhost:8080/admin>. Логин — `preview`, пароль — из `PREVIEW_PASSWORD`.
 При каждом запуске создаются два зала, сеанс, действующая и отменённая брони.
 Остановка — `Ctrl+C`. Режим доступен только локально и не входит в обычную сборку.
 

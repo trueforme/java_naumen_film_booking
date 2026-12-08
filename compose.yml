@@ -19,6 +19,8 @@ services:
     build: .
     environment:
       DB_URL: jdbc:postgresql://db:5432/kinobroni
+      BOOTSTRAP_ADMIN_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       DB_USERNAME: ${DB_USERNAME:-kinobroni}
       DB_PASSWORD: ${DB_PASSWORD:?Укажите DB_PASSWORD в переменных окружении}
     depends_on:

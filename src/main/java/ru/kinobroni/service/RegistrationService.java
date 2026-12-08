@@ -28,6 +28,10 @@ public class RegistrationService {
 
     @Transactional
     public void register(String login, String password) {
+        createAccount(login, password, Role.USER);
+    }
+
+    void createAccount(String login, String password, Role role) {
         String normalized = LoginNormalizer.normalize(login);
         if (normalized.isEmpty()
                 || normalized.codePointCount(0, normalized.length()) > 100
@@ -49,7 +53,7 @@ public class RegistrationService {
         var account = new User();
         account.setLogin(normalized);
         account.setPasswordHash(passwords.encode(password));
-        account.setRole(Role.USER);
+        account.setRole(role);
         account.setRegisteredAt(Instant.now());
         try {
             users.saveAndFlush(account);
