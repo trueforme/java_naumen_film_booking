@@ -28,7 +28,7 @@ docker compose up -d --wait db
 .\mvnw.cmd spring-boot:run
 ```
 
-### macOS
+### macOS и Linux
 
 ```bash
 export DB_PASSWORD='укажите-свой-пароль'
@@ -38,13 +38,9 @@ docker compose up -d --wait db
 
 Остановить PostgreSQL с сохранением данных: `docker compose stop db`.
 
-Приложение: <http://localhost:8080/>.
-
-Если порт занят, добавьте к команде Maven `"-Dspring-boot.run.arguments=--server.port=8081"`.
-
 ## Проверки
 
-PowerShell: `.\mvnw.cmd test`; macOS: `./mvnw test`.
+PowerShell: `.\mvnw.cmd test`; macOS и Linux: `./mvnw test`.
 
 Тесты создают отдельную PostgreSQL через Testcontainers. Нужен запущенный Docker;
 Compose и переменные подключения не нужны.
