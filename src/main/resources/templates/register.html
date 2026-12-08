@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head>
+    <title>Регистрация — КиноБрони</title>
+</head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <section class="card mx-auto mt-3 col-md-6 col-lg-4">
+        <div class="card-body">
+            <h1 class="h3 mb-3">Регистрация</h1>
+            <div class="alert alert-danger" role="alert" id="registration-error"
+                 th:if="${registrationError != null}" th:text="${registrationError}"></div>
+            <form th:action="@{/register}" method="post">
+                <div class="mb-3">
+                    <label class="form-label" for="login">Логин</label>
+                    <input class="form-control" id="login" name="login" autocomplete="username"
+                           maxlength="100" th:value="${login}"
+                           th:attr="aria-invalid=${errorField == 'login' ? 'true' : null},aria-describedby=${errorField == 'login' ? 'registration-error' : null}"
+                           required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="password">Пароль</label>
+                    <input class="form-control" id="password" name="password" type="password"
+                           autocomplete="new-password" minlength="8"
+                           th:attr="aria-invalid=${errorField == 'password' ? 'true' : null},aria-describedby=${errorField == 'password' ? 'password-hint registration-error' : 'password-hint'}"
+                           required>
+                    <div class="form-text" id="password-hint">Не менее 8 символов.</div>
+                </div>
+                <button class="btn btn-warning" type="submit">Создать аккаунт</button>
+            </form>
+        </div>
+    </section>
+</main>
+</body>
+</html>

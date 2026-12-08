@@ -82,6 +82,10 @@ class LoginIntegrationTests {
                         .getRequest();
         var session = (MockHttpSession) login.getSession(false);
         assertNotNull(session);
+        mvc.perform(get("/").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">viewer</span>")))
+                .andExpect(content().string(containsString(">Выйти</button>")));
         mvc.perform(get("/admin").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/halls").session(session)).andExpect(status().isForbidden());
         mvc.perform(post("/logout").session(session)).andExpect(status().isForbidden());
