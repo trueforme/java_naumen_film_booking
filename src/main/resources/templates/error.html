@@ -4,15 +4,8 @@
 <head><title>Ошибка — КиноБрони</title></head>
 <body>
 <main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
-    <h1 class="h2">Не удалось открыть страницу</h1>
-    <p class="text-body-secondary" th:text="${'Код ошибки: ' + status}"></p>
-    <p th:if="${errorDetail != null}" th:text="${errorDetail}"></p>
-    <div th:unless="${errorDetail != null}" th:switch="${status}">
-        <p th:case="401">Для доступа требуется вход администратора</p>
-        <p th:case="403">Нет доступа к операции, обновите страницу или войдите как администратор</p>
-        <p th:case="404">Страница не найдена</p>
-        <p th:case="*">Не удалось выполнить операцию, попробуйте позже</p>
-    </div>
+    <h1 class="h2" th:text="${status == 404 ? 'Страница не найдена' : 'Не удалось открыть страницу'}">Не удалось открыть страницу</h1>
+    <p th:if="${errorDetail != null and status != 401 and status != 403}" th:text="${errorDetail}"></p>
     <a class="btn btn-warning" th:href="@{/}">На главную</a>
 </main>
 </body>

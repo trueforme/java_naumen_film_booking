@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <body>
 <header th:fragment="navigation">
     <nav class="navbar navbar-expand-lg bg-dark shadow-sm" data-bs-theme="dark" aria-label="Основная навигация">
@@ -23,16 +23,22 @@
                     <li class="nav-item">
                         <a class="nav-link" th:href="@{/account/bookings}" href="/account/bookings">Мои бронирования</a>
                     </li>
-                    <li class="nav-item">
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN')">
                         <a class="nav-link" th:classappend="${activeSection == 'admin'} ? 'active text-warning fw-semibold'"
                            th:attr="aria-current=${activeSection == 'admin'} ? 'true' : null"
                            th:href="@{/admin}" href="/admin">Администрирование</a>
                     </li>
                 </ul>
 
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2" sec:authorize="isAnonymous()">
                     <a class="btn btn-outline-light btn-sm" th:href="@{/login}" href="/login">Войти</a>
                     <a class="btn btn-warning btn-sm" th:href="@{/register}" href="/register">Регистрация</a>
+                </div>
+                <div class="d-flex align-items-center gap-2" sec:authorize="isAuthenticated()">
+                    <span class="navbar-text" sec:authentication="name"></span>
+                    <form th:action="@{/logout}" method="post">
+                        <button class="btn btn-outline-light btn-sm" type="submit">Выйти</button>
+                    </form>
                 </div>
             </div>
         </div>
