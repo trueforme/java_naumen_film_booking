@@ -46,9 +46,8 @@ PowerShell: `.\mvnw.cmd test`; macOS и Linux: `./mvnw test`.
 Compose и переменные подключения не нужны.
 Проверяются миграции, ограничения БД, сервисы, API и права доступа.
 
-Для разработки: `git config --local core.hooksPath .githooks` (один раз после клонирования).
-Перед коммитом хук проверяет добавленные в индекс изменения на лишние пробелы и маркеры конфликтов.
-Формат Java: `./mvnw spotless:check` — проверить, `./mvnw spotless:apply` — исправить.
+Форматтер Java: Spotless + google-java-format (AOSP).
+Проверить формат: `./mvnw spotless:check`; исправить: `./mvnw spotless:apply`.
 
 ## Залы и места
 

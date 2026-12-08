@@ -85,6 +85,8 @@
                 <artifactId>spotless-maven-plugin</artifactId>
                 <version>3.0.0</version>
                 <configuration>
+                    <!-- База из main до подключения Spotless, сохраняется при squash merge. -->
+                    <ratchetFrom>63eb9b33af94462a07ee616593cf1f982e501d74</ratchetFrom>
                     <java>
                         <googleJavaFormat>
                             <version>1.28.0</version>
@@ -93,6 +95,15 @@
                         </googleJavaFormat>
                     </java>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>check-java-format</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
