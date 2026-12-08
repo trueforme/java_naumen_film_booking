@@ -6,7 +6,7 @@
 
 ## Требования
 
-- JDK 21
+- JDK 21 (для тестов и запуска через Maven)
 - Docker с Docker Compose
 - интернет для первой загрузки зависимостей и Docker-образов
 
@@ -45,6 +45,9 @@ PowerShell: `.\mvnw.cmd test`; macOS и Linux: `./mvnw test`.
 Тесты создают отдельную PostgreSQL через Testcontainers. Нужен запущенный Docker;
 Compose и переменные подключения не нужны.
 Проверяются миграции, ограничения БД, сервисы, API и права доступа.
+
+Форматтер Java: Spotless + google-java-format (AOSP).
+Проверить формат: `./mvnw spotless:check`; исправить: `./mvnw spotless:apply`.
 
 ## Залы и места
 
