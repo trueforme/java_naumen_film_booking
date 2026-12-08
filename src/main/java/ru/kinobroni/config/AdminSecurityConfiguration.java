@@ -10,11 +10,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
-/** Политика входа и доступа к страницам и административному API. */
 @Configuration(proxyBeanMethods = false)
 public class AdminSecurityConfiguration {
 
-    /** API возвращает статус вместо переадресации на форму входа. */
     @Bean
     @Order(1)
     SecurityFilterChain adminApiSecurity(HttpSecurity http) throws Exception {
@@ -28,7 +26,6 @@ public class AdminSecurityConfiguration {
                 .build();
     }
 
-    /** Веб-страницы используют форму входа и общую с API сессию. */
     @Bean
     SecurityFilterChain webSecurity(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(
@@ -44,7 +41,6 @@ public class AdminSecurityConfiguration {
                 .build();
     }
 
-    /** Сравнение паролей с BCrypt-хешами из БД. */
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
