@@ -3,7 +3,6 @@ set -e
 
 git diff --cached --check --
 
-# Spotless читает рабочие файлы, поэтому не допускаем частичный staging Java.
 if git diff --cached --quiet --diff-filter=ACMR -- '*.java'; then
     exit 0
 fi
