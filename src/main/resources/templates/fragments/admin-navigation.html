@@ -4,6 +4,9 @@
 <nav th:fragment="navigation(active)" class="admin-navigation nav nav-pills gap-2 mb-4" aria-label="Администрирование">
     <a class="nav-link" th:classappend="${active == 'home'} ? 'active'" th:href="@{/admin}">Обзор</a>
     <a class="nav-link" th:classappend="${active == 'halls'} ? 'active'" th:href="@{/admin/halls}">Залы</a>
+    <a class="nav-link" th:classappend="${active == 'movies'} ? 'active'" th:href="@{/admin/movies}">Фильмы</a>
+    <a class="nav-link" th:classappend="${active == 'screenings'} ? 'active'"
+       th:href="@{/admin/screenings}">Сеансы</a>
     <a class="nav-link" th:classappend="${active == 'bookings'} ? 'active'"
        th:href="@{/admin/bookings}">Все бронирования</a>
 </nav>

@@ -1,0 +1,66 @@
+package ru.kinobroni.web.api;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import ru.kinobroni.service.AdminMovieService;
+import ru.kinobroni.service.InputValidationException;
+import ru.kinobroni.service.dto.MovieDraft;
+import ru.kinobroni.service.dto.MovieView;
+
+@RestController
+@RequestMapping("/api/admin/movies")
+public class AdminMovieApiController {
+
+    private final AdminMovieService movies;
+
+    public AdminMovieApiController(AdminMovieService movies) {
+        this.movies = movies;
+    }
+
+    @GetMapping
+    public PageResponse<MovieView> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return PageResponse.from(movies.list(page, size));
+    }
+
+    @GetMapping("/{id}")
+    public MovieView details(@PathVariable long id) {
+        return movies.get(id);
+    }
+
+    @PostMapping
+    public ResponseEntity<MovieView> create(@RequestBody MovieDraft draft) {
+        MovieView created = movies.create(draft);
+        return ResponseEntity.created(
+                        ServletUriComponentsBuilder.fromCurrentRequestUri()
+                                .path("/{id}")
+                                .buildAndExpand(created.id())
+                                .toUri())
+                .body(created);
+    }
+
+    @PutMapping("/{id}")
+    public MovieView update(@PathVariable long id, @RequestBody MovieDraft draft) {
+        return movies.update(id, draft);
+    }
+
+    @PutMapping("/{id}/publication")
+    public MovieView publication(@PathVariable long id, @RequestBody PublicationRequest request) {
+        if (request.published() == null) {
+            throw new InputValidationException("published", "Укажите состояние публикации");
+        }
+        return movies.setPublished(id, request.published());
+    }
+
+    public record PublicationRequest(Boolean published) {}
+}

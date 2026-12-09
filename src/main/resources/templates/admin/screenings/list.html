@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Сеансы — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('screenings')}"></nav>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <h1 class="h2 mb-0">Сеансы</h1>
+        <a class="btn btn-warning" th:href="@{/admin/screenings/new}">Создать сеанс</a>
+    </div>
+    <p class="text-body-secondary">Всего: <span th:text="${page.totalElements}"></span>. Время указано в UTC.</p>
+    <div th:if="${page.empty}" class="empty-state border rounded p-4">
+        <p>На этой странице сеансов нет.</p>
+        <a th:if="${page.totalElements > 0}" th:href="@{/admin/screenings(page=0,size=${page.size})}">К первой странице</a>
+    </div>
+    <div th:unless="${page.empty}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Фильм</th><th>Зал</th><th>Начало</th><th>Окончание</th><th>Цена</th><th>Статус</th></tr></thead>
+            <tbody><tr th:each="screening : ${page.content}">
+                <td><a th:href="@{/admin/screenings/{id}(id=${screening.id})}" th:text="${screening.movieTitle}"></a></td>
+                <td th:text="${screening.hallName}"></td>
+                <td th:text="${screeningTimeFormat.format(screening.startsAt)}"></td>
+                <td th:text="${screeningTimeFormat.format(screening.endsAt)}"></td>
+                <td th:text="${#numbers.formatDecimal(screening.price, 1, 2)}"></td>
+                <td th:text="${screening.status.name() == 'SCHEDULED'} ? 'Запланирован' : 'Отменён'"></td>
+            </tr></tbody>
+        </table>
+    </div>
+    <nav th:unless="${page.empty}" class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+         aria-label="Страницы сеансов">
+        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/screenings(page=${page.number - 1},size=${page.size})}">Назад</a>
+        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/screenings(page=${page.number + 1},size=${page.size})}">Далее</a>
+    </nav>
+</main>
+</body>
+</html>
