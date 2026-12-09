@@ -147,8 +147,6 @@ public class AdminScreeningService {
         try {
             screenings.saveAndFlush(screening);
         } catch (DataIntegrityViolationException error) {
-            // На вставке сеанса 23P01 означает нарушение единственного EXCLUDE-ограничения
-            // расписания.
             if (error.getMostSpecificCause() instanceof SQLException violation
                     && "23P01".equals(violation.getSQLState())) {
                 throw new ScreeningConflictException("В это время в зале уже запланирован сеанс");

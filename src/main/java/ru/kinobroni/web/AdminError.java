@@ -17,7 +17,6 @@ import ru.kinobroni.service.MovieNotFoundException;
 import ru.kinobroni.service.ScreeningConflictException;
 import ru.kinobroni.service.ScreeningNotFoundException;
 
-/** Сообщение об ошибке без внутренних данных приложения. */
 public record AdminError(int status, String message) {
 
     private static final Logger LOG = LoggerFactory.getLogger(AdminError.class);

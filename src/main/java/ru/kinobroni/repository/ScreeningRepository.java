@@ -25,7 +25,6 @@ public interface ScreeningRepository extends JpaRepository<Screening, Long> {
     @EntityGraph(attributePaths = {"movie", "hall"})
     Optional<Screening> findForAdminById(long id);
 
-    /** Общая блокировка для бронирования и обеих операций отмены. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Screening s where s.id = :id")
     Optional<Screening> findByIdForUpdate(@Param("id") long id);

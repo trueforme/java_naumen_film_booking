@@ -56,7 +56,6 @@ public class ScreeningCancellationService {
         this.clock = clock;
     }
 
-    /** Отмена и все её последствия фиксируются вместе под блокировкой сеанса. */
     @Transactional
     public void cancel(long screeningId, String actorLogin) {
         User actor =
@@ -83,7 +82,6 @@ public class ScreeningCancellationService {
         Set<Long> notified = new HashSet<>();
         for (Booking booking : activeBookings) {
             booking.setStatus(BookingStatus.CANCELLED);
-            // Часы узла, записавшего бронь, могут идти вперёд.
             Instant createdAt = booking.getCreatedAt();
             booking.setCancelledAt(createdAt.isAfter(now) ? createdAt : now);
             booking.setCancellationReason(REASON);
