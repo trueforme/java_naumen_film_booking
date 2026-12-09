@@ -1,0 +1,66 @@
+package ru.kinobroni.web.api;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import ru.kinobroni.service.AdminScreeningService;
+import ru.kinobroni.service.ScreeningCancellationService;
+import ru.kinobroni.service.dto.ScreeningView;
+
+import java.security.Principal;
+
+@RestController
+@RequestMapping("/api/admin/screenings")
+public class AdminScreeningApiController {
+
+    private final AdminScreeningService screenings;
+
+    private final ScreeningCancellationService cancellation;
+
+    public AdminScreeningApiController(
+            AdminScreeningService screenings, ScreeningCancellationService cancellation) {
+        this.screenings = screenings;
+        this.cancellation = cancellation;
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<Void> cancel(@PathVariable long id, Principal principal) {
+        cancellation.cancel(id, principal.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping
+    public PageResponse<ScreeningView> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return PageResponse.from(screenings.list(page, size));
+    }
+
+    @GetMapping("/{id}")
+    public ScreeningView details(@PathVariable long id) {
+        return screenings.get(id);
+    }
+
+    @PostMapping
+    public ResponseEntity<ScreeningView> create(@RequestBody ScreeningRequest request) {
+        ScreeningView created =
+                screenings.create(
+                        request.movieId(),
+                        request.hallId(),
+                        request.startInstant(),
+                        request.price());
+        return ResponseEntity.created(
+                        ServletUriComponentsBuilder.fromCurrentRequestUri()
+                                .path("/{id}")
+                                .buildAndExpand(created.id())
+                                .toUri())
+                .body(created);
+    }
+}

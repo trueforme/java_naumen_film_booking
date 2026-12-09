@@ -3,13 +3,18 @@ package ru.kinobroni.web;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
 import ru.kinobroni.service.BookingNotFoundException;
 import ru.kinobroni.service.HallConflictException;
 import ru.kinobroni.service.HallNotFoundException;
 import ru.kinobroni.service.InputValidationException;
+import ru.kinobroni.service.MovieNotFoundException;
+import ru.kinobroni.service.ScreeningConflictException;
+import ru.kinobroni.service.ScreeningNotFoundException;
 
 /** Сообщение об ошибке без внутренних данных приложения. */
 public record AdminError(int status, String message) {
@@ -17,20 +22,27 @@ public record AdminError(int status, String message) {
     private static final Logger LOG = LoggerFactory.getLogger(AdminError.class);
 
     public static AdminError from(Exception error) {
-        if (error instanceof HallNotFoundException || error instanceof BookingNotFoundException) {
+        if (error instanceof HallNotFoundException
+                || error instanceof BookingNotFoundException
+                || error instanceof MovieNotFoundException
+                || error instanceof ScreeningNotFoundException) {
             return new AdminError(404, error.getMessage());
+        }
+        if (error instanceof AccessDeniedException) {
+            return new AdminError(403, "Недостаточно прав для выполнения операции");
         }
         if (error instanceof InputValidationException) {
             return new AdminError(400, error.getMessage());
         }
-        if (error instanceof HallConflictException) {
+        if (error instanceof HallConflictException || error instanceof ScreeningConflictException) {
             return new AdminError(409, error.getMessage());
         }
         if (error instanceof HttpMediaTypeNotSupportedException) {
             return new AdminError(415, "Неподдерживаемый тип содержимого запроса");
         }
         if (error instanceof MethodArgumentTypeMismatchException
-                || error instanceof HttpMessageNotReadableException || error instanceof BindException) {
+                || error instanceof HttpMessageNotReadableException
+                || error instanceof BindException) {
             return new AdminError(400, "Некорректные параметры запроса");
         }
         LOG.error("Ошибка административного запроса: {}", error.getClass().getName());

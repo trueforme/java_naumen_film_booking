@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title th:text="${movieId == null} ? 'Создать фильм — КиноБрони' : 'Редактировать фильм — КиноБрони'"></title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('movies')}"></nav>
+    <h1 class="h2 mb-3" th:text="${movieId == null} ? 'Создать фильм' : 'Редактировать фильм'"></h1>
+    <div th:if="${successMessage}" class="alert alert-success" role="status" th:text="${successMessage}"></div>
+    <form method="post" th:object="${form}"
+          th:action="${movieId == null} ? @{/admin/movies} : @{/admin/movies/{id}(id=${movieId})}">
+        <p th:if="${#fields.hasAnyErrors()}" class="alert alert-danger" role="alert">Проверьте поля формы.</p>
+        <div class="mb-3">
+            <label class="form-label" for="title">Название</label>
+            <input class="form-control" th:field="*{title}" aria-describedby="title-error" required maxlength="255">
+            <div class="text-danger" id="title-error" th:errors="*{title}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="description">Описание</label>
+            <textarea class="form-control" th:field="*{description}" aria-describedby="description-error" rows="4" required></textarea>
+            <div class="text-danger" id="description-error" th:errors="*{description}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="genre">Жанр</label>
+            <input class="form-control" th:field="*{genre}" aria-describedby="genre-error" required maxlength="100">
+            <div class="text-danger" id="genre-error" th:errors="*{genre}"></div>
+        </div>
+        <div class="row">
+            <div class="col-sm-6 mb-3">
+                <label class="form-label" for="durationMinutes">Длительность, мин.</label>
+                <input class="form-control" type="number" th:field="*{durationMinutes}" min="1" max="2147483647" step="1"
+                       aria-describedby="duration-error" required>
+                <div class="text-danger" id="duration-error" th:errors="*{durationMinutes}"></div>
+            </div>
+            <div class="col-sm-6 mb-3">
+                <label class="form-label" for="ageRating">Возрастной рейтинг</label>
+                <input class="form-control" type="number" th:field="*{ageRating}" min="0" max="2147483647" step="1"
+                       aria-describedby="age-error" required>
+                <div class="text-danger" id="age-error" th:errors="*{ageRating}"></div>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="published">Публикация</label>
+            <select class="form-select" th:field="*{published}" aria-describedby="published-error">
+                <option value="false">Скрыт</option>
+                <option value="true">Опубликован</option>
+            </select>
+            <div class="text-danger" id="published-error" th:errors="*{published}"></div>
+        </div>
+        <button class="btn btn-warning" type="submit" th:text="${movieId == null} ? 'Создать' : 'Сохранить'"></button>
+        <a class="btn btn-outline-secondary" th:href="@{/admin/movies}">К списку фильмов</a>
+    </form>
+</main>
+</body>
+</html>

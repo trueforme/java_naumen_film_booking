@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Карточка сеанса — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('screenings')}"></nav>
+    <h1 class="h2" th:text="${'Сеанс №' + screening.id}"></h1>
+    <div th:if="${successMessage}" class="alert alert-success" role="status" th:text="${successMessage}"></div>
+    <p class="text-body-secondary">Время указано в UTC.</p>
+    <dl class="row">
+        <dt class="col-sm-3">Фильм</dt><dd class="col-sm-9" th:text="${screening.movieTitle}"></dd>
+        <dt class="col-sm-3">Зал</dt><dd class="col-sm-9" th:text="${screening.hallName}"></dd>
+        <dt class="col-sm-3">Начало</dt><dd class="col-sm-9" th:text="${dateTimeFormat.format(screening.startsAt)}"></dd>
+        <dt class="col-sm-3">Окончание</dt><dd class="col-sm-9" th:text="${dateTimeFormat.format(screening.endsAt)}"></dd>
+        <dt class="col-sm-3">Цена</dt><dd class="col-sm-9" th:text="${#numbers.formatDecimal(screening.price, 1, 2)}"></dd>
+        <dt class="col-sm-3">Статус</dt><dd class="col-sm-9"
+            th:text="${screening.status.name() == 'SCHEDULED'} ? 'Запланирован' : 'Отменён'"></dd>
+    </dl>
+    <form th:if="${canCancel}" method="post" class="mb-3"
+          th:action="@{/admin/screenings/{id}/cancel(id=${screening.id})}">
+        <p>При отмене сеанса действующие брони будут отменены, а зрители получат уведомления.</p>
+        <button class="btn btn-outline-danger" type="submit">Отменить сеанс</button>
+    </form>
+    <a class="btn btn-outline-secondary" th:href="@{/admin/screenings}">К списку сеансов</a>
+</main>
+</body>
+</html>

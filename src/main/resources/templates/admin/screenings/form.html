@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Создать сеанс — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('screenings')}"></nav>
+    <h1 class="h2 mb-3">Создать сеанс</h1>
+    <p class="alert alert-info" th:if="${options.movies.empty or options.halls.empty}">
+        Для создания сеанса нужны фильм и неархивный зал с местами.
+    </p>
+    <form method="post" th:action="@{/admin/screenings}" th:object="${form}">
+        <p th:each="error : ${#fields.globalErrors()}" class="alert alert-danger" role="alert" th:text="${error}"></p>
+        <div class="mb-3">
+            <label class="form-label" for="movieId">Фильм</label>
+            <select class="form-select" th:field="*{movieId}" aria-describedby="movieId-error" required>
+                <option value="">Выберите фильм</option>
+                <option th:each="movie : ${options.movies}" th:value="${movie.id}" th:text="${movie.label}"></option>
+            </select>
+            <div class="text-danger" id="movieId-error" th:errors="*{movieId}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="hallId">Зал</label>
+            <select class="form-select" th:field="*{hallId}" aria-describedby="hallId-error" required>
+                <option value="">Выберите зал</option>
+                <option th:each="hall : ${options.halls}" th:value="${hall.id}" th:text="${hall.label}"></option>
+            </select>
+            <div class="text-danger" id="hallId-error" th:errors="*{hallId}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="startsAt">Начало (UTC)</label>
+            <input class="form-control" type="datetime-local" th:field="*{startsAt}" aria-describedby="startsAt-error" required>
+            <div class="text-danger" id="startsAt-error" th:errors="*{startsAt}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="price">Цена</label>
+            <input class="form-control" type="number" th:field="*{price}" min="0" max="9999999999.99" step="0.01"
+                   aria-describedby="price-error" required>
+            <div class="text-danger" id="price-error" th:errors="*{price}"></div>
+        </div>
+        <button class="btn btn-warning" type="submit" th:disabled="${options.movies.empty or options.halls.empty}">Создать</button>
+        <a class="btn btn-outline-secondary" th:href="@{/admin/screenings}">К списку сеансов</a>
+    </form>
+</main>
+</body>
+</html>

@@ -1,13 +1,34 @@
 package ru.kinobroni.repository;
 
-import java.util.Collection;
-import java.util.List;
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
 import ru.kinobroni.domain.Screening;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
 public interface ScreeningRepository extends JpaRepository<Screening, Long> {
+
+    @EntityGraph(attributePaths = {"movie", "hall"})
+    @Query("select s from Screening s")
+    Page<Screening> findAllForAdmin(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"movie", "hall"})
+    Optional<Screening> findForAdminById(long id);
+
+    /** Общая блокировка для бронирования и обеих операций отмены. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Screening s where s.id = :id")
+    Optional<Screening> findByIdForUpdate(@Param("id") long id);
 
     boolean existsByHallId(long hallId);
 
