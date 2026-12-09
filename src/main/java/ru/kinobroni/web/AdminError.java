@@ -6,6 +6,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import ru.kinobroni.service.BookingNotFoundException;
@@ -40,7 +41,8 @@ public record AdminError(int status, String message) {
         if (error instanceof HttpMediaTypeNotSupportedException) {
             return new AdminError(415, "Неподдерживаемый тип содержимого запроса");
         }
-        if (error instanceof MethodArgumentTypeMismatchException
+        if (error instanceof MissingServletRequestParameterException
+                || error instanceof MethodArgumentTypeMismatchException
                 || error instanceof HttpMessageNotReadableException
                 || error instanceof BindException) {
             return new AdminError(400, "Некорректные параметры запроса");

@@ -19,6 +19,7 @@ import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.UserRepository;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +37,7 @@ public class ScreeningCancellationService {
     private final NotificationRepository notifications;
     private final AuditEventRepository auditEvents;
     private final UserRepository users;
+    private final Clock clock;
 
     public ScreeningCancellationService(
             ScreeningRepository screenings,
@@ -43,13 +45,15 @@ public class ScreeningCancellationService {
             ScreeningSeatRepository screeningSeats,
             NotificationRepository notifications,
             AuditEventRepository auditEvents,
-            UserRepository users) {
+            UserRepository users,
+            Clock clock) {
         this.screenings = screenings;
         this.bookings = bookings;
         this.screeningSeats = screeningSeats;
         this.notifications = notifications;
         this.auditEvents = auditEvents;
         this.users = users;
+        this.clock = clock;
     }
 
     /** Отмена и все её последствия фиксируются вместе под блокировкой сеанса. */
@@ -69,7 +73,7 @@ public class ScreeningCancellationService {
         if (screening.getStatus() == ScreeningStatus.CANCELLED) {
             return;
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (!screening.getStartsAt().isAfter(now)) {
             throw new ScreeningConflictException("Начавшийся сеанс нельзя отменить");
         }
@@ -79,7 +83,9 @@ public class ScreeningCancellationService {
         Set<Long> notified = new HashSet<>();
         for (Booking booking : activeBookings) {
             booking.setStatus(BookingStatus.CANCELLED);
-            booking.setCancelledAt(now);
+            // Часы узла, записавшего бронь, могут идти вперёд.
+            Instant createdAt = booking.getCreatedAt();
+            booking.setCancelledAt(createdAt.isAfter(now) ? createdAt : now);
             booking.setCancellationReason(REASON);
             User recipient = booking.getUser();
             if (notified.add(recipient.getId())) {

@@ -46,7 +46,8 @@ public class AdminMovieService {
     @Transactional
     public MovieView create(MovieDraft draft) {
         Movie movie = new Movie();
-        apply(movie, draft);
+        applyDetails(movie, draft);
+        movie.setPublished(Boolean.TRUE.equals(draft.published()));
         return toView(movies.save(movie));
     }
 
@@ -54,7 +55,7 @@ public class AdminMovieService {
     public MovieView update(long id, MovieDraft draft) {
         Movie movie =
                 movies.findByIdForUpdate(id).orElseThrow(() -> new MovieNotFoundException(id));
-        apply(movie, draft);
+        applyDetails(movie, draft);
         return toView(movie);
     }
 
@@ -66,7 +67,7 @@ public class AdminMovieService {
         return toView(movie);
     }
 
-    private static void apply(Movie movie, MovieDraft draft) {
+    private static void applyDetails(Movie movie, MovieDraft draft) {
         movie.setTitle(requireText(draft.title(), "title", "название", MAX_TITLE_LENGTH));
         movie.setDescription(
                 requireText(draft.description(), "description", "описание", Integer.MAX_VALUE));
@@ -74,9 +75,6 @@ public class AdminMovieService {
         movie.setDurationMinutes(
                 requireInteger(draft.durationMinutes(), "durationMinutes", "Длительность", 1));
         movie.setAgeRating(requireInteger(draft.ageRating(), "ageRating", "Возрастной рейтинг", 0));
-        if (draft.published() != null) {
-            movie.setPublished(draft.published());
-        }
     }
 
     private static String requireText(String value, String field, String label, int limit) {

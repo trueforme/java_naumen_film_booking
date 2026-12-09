@@ -2,6 +2,7 @@ package ru.kinobroni.web.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -26,6 +28,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ru.kinobroni.PostgresTestConfiguration;
 import ru.kinobroni.service.HallService;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +45,9 @@ class AdminScreeningIntegrationTests {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mvc;
     @Autowired private HallService halls;
+    @MockitoBean private Clock clock;
+
+    private static final Instant NOW = Instant.parse("2098-01-01T10:00:00Z");
 
     private long movie;
     private long hall;
@@ -48,6 +55,7 @@ class AdminScreeningIntegrationTests {
 
     @BeforeEach
     void seed() {
+        when(clock.instant()).thenReturn(NOW);
         jdbc.execute("TRUNCATE movies, halls, users RESTART IDENTITY CASCADE");
         actor = insertUser("screening-admin", "ADMIN");
         movie =
@@ -116,6 +124,44 @@ class AdminScreeningIntegrationTests {
         halls.archiveHall(hall);
         createApi(hall, START, "10").andExpect(status().isConflict());
         assertThat(count("SELECT count(*) FROM screenings")).isZero();
+    }
+
+    @Test
+    void rejectsPastAndExactStartThroughApiAndFormWithoutWriting() throws Exception {
+        String message = "Начало сеанса должно быть в будущем";
+        for (Instant start : List.of(NOW.minusSeconds(60), NOW)) {
+            createApi(hall, start.toString(), "10.00")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(message));
+            mvc.perform(
+                            post(PAGE)
+                                    .with(admin())
+                                    .with(csrf())
+                                    .param("movieId", String.valueOf(movie))
+                                    .param("hallId", String.valueOf(hall))
+                                    .param("startsAt", start.toString().replace("Z", ""))
+                                    .param("price", "10.00"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().string(containsString(message)));
+        }
+        assertThat(count("SELECT count(*) FROM screenings")).isZero();
+        assertThat(count("SELECT count(*) FROM screening_seats")).isZero();
+    }
+
+    @Test
+    void displaysSecondsAndMicrosecondsOnScheduleAndDetails() throws Exception {
+        String location =
+                createApi(hall, "2099-01-01T10:00:20.123456Z", "10.00")
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("Location");
+        for (String page : List.of(PAGE, PAGE + location.substring(location.lastIndexOf('/')))) {
+            mvc.perform(get(page).with(admin()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("01.01.2099 10:00:20.123456")))
+                    .andExpect(content().string(containsString("01.01.2099 11:30:20.123456")));
+        }
     }
 
     @Test
@@ -249,6 +295,46 @@ class AdminScreeningIntegrationTests {
         assertThat(jdbc.queryForList("SELECT * FROM notifications ORDER BY id")).isEqualTo(notices);
         assertThat(jdbc.queryForList("SELECT * FROM audit_events")).isEqualTo(audit);
         assertThat(jdbc.queryForList("SELECT * FROM bookings ORDER BY id")).isEqualTo(bookings);
+    }
+
+    @Test
+    void cancellationSucceedsWhenBookingClockWasAhead() throws Exception {
+        long screening = create();
+        long viewer = insertUser("viewer-with-clock-skew", "USER");
+        long booking = booking(screening, viewer, placeIds(screening).getFirst(), true);
+        jdbc.update(
+                "UPDATE bookings SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(NOW.plusSeconds(5)),
+                booking);
+
+        cancel(screening).andExpect(status().isNoContent());
+
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM bookings WHERE id = ? AND status = 'CANCELLED' AND cancelled_at = created_at",
+                                booking))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM screenings WHERE id = ? AND status = 'CANCELLED'",
+                                screening))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM screening_seats WHERE current_booking_item_id IS NOT NULL"))
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM notifications WHERE user_id = ? AND created_at = ?",
+                                viewer,
+                                java.sql.Timestamp.from(NOW)))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM audit_events WHERE entity_id = ? AND created_at = ?",
+                                screening,
+                                java.sql.Timestamp.from(NOW)))
+                .isEqualTo(1);
     }
 
     @Test

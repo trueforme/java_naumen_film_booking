@@ -56,7 +56,7 @@ public class AdminMovieController {
                         movie.genre(),
                         BigDecimal.valueOf(movie.durationMinutes()),
                         BigDecimal.valueOf(movie.ageRating()),
-                        movie.published()));
+                        null));
         return formView(id, model);
     }
 

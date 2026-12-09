@@ -22,6 +22,7 @@ import ru.kinobroni.service.dto.ScreeningView;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -40,18 +41,21 @@ public class AdminScreeningService {
     private final MovieRepository movies;
     private final HallRepository halls;
     private final SeatRepository seats;
+    private final Clock clock;
 
     public AdminScreeningService(
             ScreeningRepository screenings,
             ScreeningSeatRepository screeningSeats,
             MovieRepository movies,
             HallRepository halls,
-            SeatRepository seats) {
+            SeatRepository seats,
+            Clock clock) {
         this.screenings = screenings;
         this.screeningSeats = screeningSeats;
         this.movies = movies;
         this.halls = halls;
         this.seats = seats;
+        this.clock = clock;
     }
 
     public Page<ScreeningView> list(int page, int size) {
@@ -127,6 +131,10 @@ public class AdminScreeningService {
         if (!endsAt.isBefore(MAX_DATE)) {
             throw new InputValidationException(
                     "startsAt", "Время окончания выходит за допустимые пределы");
+        }
+
+        if (!startsAt.isAfter(clock.instant())) {
+            throw new InputValidationException("startsAt", "Начало сеанса должно быть в будущем");
         }
 
         Screening screening = new Screening();

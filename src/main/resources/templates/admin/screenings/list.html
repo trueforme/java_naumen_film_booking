@@ -20,8 +20,8 @@
             <tbody><tr th:each="screening : ${page.content}">
                 <td><a th:href="@{/admin/screenings/{id}(id=${screening.id})}" th:text="${screening.movieTitle}"></a></td>
                 <td th:text="${screening.hallName}"></td>
-                <td th:text="${dateTimeFormat.format(screening.startsAt)}"></td>
-                <td th:text="${dateTimeFormat.format(screening.endsAt)}"></td>
+                <td th:text="${screeningTimeFormat.format(screening.startsAt)}"></td>
+                <td th:text="${screeningTimeFormat.format(screening.endsAt)}"></td>
                 <td th:text="${#numbers.formatDecimal(screening.price, 1, 2)}"></td>
                 <td th:text="${screening.status.name() == 'SCHEDULED'} ? 'Запланирован' : 'Отменён'"></td>
             </tr></tbody>

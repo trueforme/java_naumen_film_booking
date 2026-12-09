@@ -22,21 +22,39 @@ import ru.kinobroni.service.ScreeningConflictException;
 import ru.kinobroni.service.dto.ScreeningView;
 
 import java.security.Principal;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoField;
 
 @Controller
 @RequestMapping("/admin/screenings")
 public class AdminScreeningController {
 
-    private final AdminScreeningService screenings;
+    private static final DateTimeFormatter SCREENING_TIME =
+            new DateTimeFormatterBuilder()
+                    .appendPattern("dd.MM.yyyy HH:mm:ss")
+                    .appendFraction(ChronoField.NANO_OF_SECOND, 0, 6, true)
+                    .toFormatter()
+                    .withZone(ZoneOffset.UTC);
 
+    private final AdminScreeningService screenings;
     private final ScreeningCancellationService cancellation;
+    private final Clock clock;
+
+    @ModelAttribute("screeningTimeFormat")
+    public DateTimeFormatter screeningTimeFormat() {
+        return SCREENING_TIME;
+    }
 
     public AdminScreeningController(
-            AdminScreeningService screenings, ScreeningCancellationService cancellation) {
+            AdminScreeningService screenings,
+            ScreeningCancellationService cancellation,
+            Clock clock) {
         this.screenings = screenings;
         this.cancellation = cancellation;
+        this.clock = clock;
     }
 
     @PostMapping("/{id}/cancel")
@@ -62,7 +80,7 @@ public class AdminScreeningController {
         model.addAttribute(
                 "canCancel",
                 screening.status() == ScreeningStatus.SCHEDULED
-                        && screening.startsAt().isAfter(Instant.now()));
+                        && screening.startsAt().isAfter(clock.instant()));
         return "admin/screenings/details";
     }
 

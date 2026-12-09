@@ -2,6 +2,7 @@ package ru.kinobroni.web.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -137,6 +138,67 @@ class AdminMovieIntegrationTests {
     }
 
     @Test
+    @Transactional
+    void staleEditCannotRepublishMovieThroughFormOrApi() throws Exception {
+        long id = create();
+        publication(id, true).andExpect(status().isOk());
+        String item = PAGE + "/" + id;
+        String edit =
+                mvc.perform(get(item + "/edit").with(admin()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        publication(id, false).andExpect(jsonPath("$.published").value(false));
+        mvc.perform(movieForm(item, "Правка из старой формы", "90", "true"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(get(API + "/" + id).with(admin()))
+                .andExpect(jsonPath("$.title").value("Правка из старой формы"))
+                .andExpect(jsonPath("$.published").value(false));
+        assertThat(edit).doesNotContain("name=\"published\"");
+        mvc.perform(
+                        put(API + "/" + id)
+                                .with(admin())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(VALID.strip().replace("}", ",\"published\":true}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(false));
+    }
+
+    @Test
+    @Transactional
+    void publicationWithoutParameterReturnsBadRequestAndKeepsState() throws Exception {
+        long id = create();
+        publication(id, true).andExpect(status().isOk());
+        mvc.perform(post(PAGE + "/" + id + "/publication").with(admin()).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(API + "/" + id).with(admin()))
+                .andExpect(jsonPath("$.published").value(true));
+    }
+
+    @Test
+    @Transactional
+    void acceptsSupplementaryCharactersAtTitleAndGenreLimits() throws Exception {
+        String title = "а".repeat(254) + "🎬";
+        String genre = "а".repeat(99) + "🎬";
+        mvc.perform(get(PAGE + "/new").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("maxlength="))));
+        String edit =
+                mvc.perform(movieForm(PAGE, title, "90", "false", genre))
+                        .andExpect(status().is3xxRedirection())
+                        .andReturn()
+                        .getResponse()
+                        .getRedirectedUrl();
+        long id = Long.parseLong(edit.split("/")[3]);
+        mvc.perform(get(API + "/" + id).with(admin()))
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.genre").value(genre));
+        createApi(VALID.replace("Новый фильм", title + "а")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsInvalidInputAndMissingMovies() throws Exception {
         for (String invalid :
                 List.of(
@@ -218,12 +280,17 @@ class AdminMovieIntegrationTests {
 
     private MockHttpServletRequestBuilder movieForm(
             String target, String title, String duration, String published) {
+        return movieForm(target, title, duration, published, "Драма");
+    }
+
+    private MockHttpServletRequestBuilder movieForm(
+            String target, String title, String duration, String published, String genre) {
         return post(target)
                 .with(admin())
                 .with(csrf())
                 .param("title", title)
                 .param("description", "Описание")
-                .param("genre", "Драма")
+                .param("genre", genre)
                 .param("durationMinutes", duration)
                 .param("ageRating", "12")
                 .param("published", published);
