@@ -1,7 +1,5 @@
 package ru.kinobroni.service.dto;
 
-import ru.kinobroni.domain.ScreeningStatus;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 
