@@ -13,12 +13,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.service.AdminScreeningService;
 import ru.kinobroni.service.HallNotFoundException;
 import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.ScreeningCancellationService;
 import ru.kinobroni.service.ScreeningConflictException;
+import ru.kinobroni.service.dto.ScreeningStatusView;
 import ru.kinobroni.service.dto.ScreeningView;
 
 import java.security.Principal;
@@ -79,7 +79,7 @@ public class AdminScreeningController {
         model.addAttribute("screening", screening);
         model.addAttribute(
                 "canCancel",
-                screening.status() == ScreeningStatus.SCHEDULED
+                screening.status() == ScreeningStatusView.SCHEDULED
                         && screening.startsAt().isAfter(clock.instant()));
         return "admin/screenings/details";
     }
