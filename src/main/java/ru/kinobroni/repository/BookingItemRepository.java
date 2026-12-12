@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import ru.kinobroni.domain.BookingItem;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -56,4 +57,18 @@ public interface BookingItemRepository extends JpaRepository<BookingItem, Long> 
 
         BigDecimal getTotalPrice();
     }
+    @Query(
+            """
+            select item from BookingItem item
+            join fetch item.booking booking
+            join fetch booking.user
+            join fetch booking.screening screening
+            join fetch screening.movie
+            join fetch screening.hall
+            join fetch item.screeningSeat screeningSeat
+            join fetch screeningSeat.seat seat
+            where booking.createdAt >= :from and booking.createdAt < :to
+            order by booking.createdAt, booking.id, seat.rowNumber, seat.seatNumber
+            """)
+    List<BookingItem> findAllForReport(@Param("from") Instant from, @Param("to") Instant to);
 }

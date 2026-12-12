@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>CSV-отчёты — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('reports')}"></nav>
+    <h1 class="h2">CSV-отчёты по бронированиям</h1>
+    <p class="text-body-secondary">
+        В отчёт входят бронирования, созданные за выбранные даты. Время в файле указано в UTC.
+    </p>
+
+    <form class="card card-body shadow-sm mb-4" th:action="@{/admin/reports}" method="post">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-5 col-lg-4">
+                <label class="form-label" for="report-from">Начало периода</label>
+                <input id="report-from" class="form-control" type="date" name="from"
+                       th:value="${defaultFrom}" required>
+            </div>
+            <div class="col-sm-5 col-lg-4">
+                <label class="form-label" for="report-to">Конец периода</label>
+                <input id="report-to" class="form-control" type="date" name="to"
+                       th:value="${defaultTo}" required>
+            </div>
+            <div class="col-sm-2 col-lg-4">
+                <button class="btn btn-warning w-100" type="submit">Сформировать CSV</button>
+            </div>
+        </div>
+        <div class="form-text mt-2">Максимальный период — 366 дней.</div>
+    </form>
+
+    <h2 class="h4">Сформированные отчёты</h2>
+    <div th:if="${page.empty}" class="empty-state rounded-3 border bg-body p-4 text-center">
+        <p class="mb-0">Отчётов пока нет.</p>
+    </div>
+
+    <div th:unless="${page.empty}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>Период</th>
+                <th>Создан</th>
+                <th>Администратор</th>
+                <th>Статус</th>
+                <th>Размер</th>
+                <th><span class="visually-hidden">Скачать</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="report : ${page.content}">
+                <td th:text="${report.id}"></td>
+                <td th:text="${report.from + ' — ' + report.to}"></td>
+                <td th:text="${dateTimeFormat.format(report.createdAt)}"></td>
+                <td th:text="${report.requestedBy}"></td>
+                <td>
+                    <span class="badge"
+                          th:classappend="${report.status.name() == 'READY'} ? 'text-bg-success' : 'text-bg-secondary'"
+                          th:text="${report.status.name() == 'READY'} ? 'Готов' : report.status"></span>
+                </td>
+                <td th:text="${report.sizeBytes + ' Б'}"></td>
+                <td class="text-end">
+                    <a th:if="${report.status.name() == 'READY'}"
+                       class="btn btn-sm btn-outline-primary"
+                       th:href="@{/admin/reports/{id}/download(id=${report.id})}">Скачать CSV</a>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav th:if="${page.totalPages > 1}"
+         class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+         aria-label="Страницы отчётов">
+        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/reports(page=${page.number - 1},size=${page.size})}">Назад</a>
+        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/reports(page=${page.number + 1},size=${page.size})}">Далее</a>
+    </nav>
+</main>
+</body>
+</html>
