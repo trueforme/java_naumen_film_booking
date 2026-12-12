@@ -1,13 +1,13 @@
 package ru.kinobroni.persistence;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import jakarta.persistence.EntityManager;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Map;
-import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+
 import ru.kinobroni.domain.AuditEvent;
 import ru.kinobroni.domain.Booking;
 import ru.kinobroni.domain.BookingItem;
@@ -26,36 +26,32 @@ import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.UserRepository;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 class RepositoryTests extends DatabaseTestSupport {
 
-    @Autowired
-    private EntityManager entityManager;
+    @Autowired private EntityManager entityManager;
 
-    @Autowired
-    private UserRepository users;
+    @Autowired private UserRepository users;
 
-    @Autowired
-    private ScreeningRepository screenings;
+    @Autowired private ScreeningRepository screenings;
 
-    @Autowired
-    private ScreeningSeatRepository screeningSeats;
+    @Autowired private ScreeningSeatRepository screeningSeats;
 
-    @Autowired
-    private BookingRepository bookings;
+    @Autowired private BookingRepository bookings;
 
-    @Autowired
-    private BookingItemRepository items;
+    @Autowired private BookingItemRepository items;
 
-    @Autowired
-    private NotificationRepository notifications;
+    @Autowired private NotificationRepository notifications;
 
-    @Autowired
-    private ReportRepository reports;
+    @Autowired private ReportRepository reports;
 
-    @Autowired
-    private AuditEventRepository auditEvents;
+    @Autowired private AuditEventRepository auditEvents;
 
     @Test
     void preservesHistoryWhenSeatIsReleasedAndRebooked() {
@@ -79,8 +75,10 @@ class RepositoryTests extends DatabaseTestSupport {
 
         ScreeningSeat loaded = screeningSeats.findById(screeningSeatId).orElseThrow();
         assertThat(loaded.getCurrentBookingItem().getId()).isEqualTo(secondItem.getId());
-        assertThat(items.findById(firstItem.getId()).orElseThrow().getPrice()).isEqualByComparingTo("300.00");
-        assertThat(bookings.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(items.findById(firstItem.getId()).orElseThrow().getPrice())
+                .isEqualByComparingTo("300.00");
+        assertThat(bookings.findById(first.getId()).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CANCELLED);
     }
 
     @Test
@@ -99,7 +97,37 @@ class RepositoryTests extends DatabaseTestSupport {
         assertThat(loaded.getPrice()).isEqualByComparingTo("500.00");
         assertThat(loaded.getMovie().getDurationMinutes()).isEqualTo(120);
         assertThat(loaded.getEndsAt()).isEqualTo(originalEnd);
-        assertThat(items.findById(item.getId()).orElseThrow().getPrice()).isEqualByComparingTo("300.00");
+        assertThat(items.findById(item.getId()).orElseThrow().getPrice())
+                .isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    void loadsBookingItemsForCsvReportPeriodWithRequiredRelations() {
+        ScreeningSeat screeningSeat = screeningSeats.findById(screeningSeatId).orElseThrow();
+        saveItem(saveBooking(), screeningSeat);
+        entityManager.clear();
+
+        List<BookingItem> rows =
+                items.findAllForReport(
+                        Instant.parse("2029-12-01T00:00:00Z"),
+                        Instant.parse("2029-12-02T00:00:00Z"));
+
+        assertThat(rows)
+                .singleElement()
+                .satisfies(
+                        item -> {
+                            assertThat(item.getBooking().getUser().getLogin()).isEqualTo("viewer");
+                            assertThat(item.getBooking().getScreening().getMovie().getTitle())
+                                    .isEqualTo("Фильм");
+                            assertThat(item.getScreeningSeat().getSeat().getRowNumber())
+                                    .isEqualTo(1);
+                            assertThat(item.getPrice()).isEqualByComparingTo("300.00");
+                        });
+        assertThat(
+                        items.findAllForReport(
+                                Instant.parse("2029-12-02T00:00:00Z"),
+                                Instant.parse("2029-12-03T00:00:00Z")))
+                .isEmpty();
     }
 
     @Test
@@ -115,11 +143,14 @@ class RepositoryTests extends DatabaseTestSupport {
         reports.saveAndFlush(report);
         entityManager.clear();
 
-        Report loaded = reports.findById(report.getId()).orElseThrow();
+        Report loaded = reports.findWithRequestedByById(report.getId()).orElseThrow();
         assertThat(loaded.getParameters()).containsEntry("format", "csv");
         assertThat(loaded.getContent()).containsExactly(csv);
         assertThat(loaded.getCreatedAt()).isEqualTo(report.getCreatedAt());
         assertThat(loaded.getRequestedBy().getId()).isEqualTo(userId);
+        assertThat(reports.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 20)))
+                .extracting(Report::getId)
+                .containsExactly(report.getId());
     }
 
     @Test
@@ -152,6 +183,39 @@ class RepositoryTests extends DatabaseTestSupport {
         assertThat(loaded.getUser().getId()).isEqualTo(userId);
         assertThat(loaded.getMessage()).isEqualTo(notification.getMessage());
         assertThat(loaded.getReadAt()).isNull();
+    }
+
+    @Test
+    void queriesAndMarksNotificationsOnlyForRequestedUser() {
+        Notification own = new Notification();
+        own.setUser(users.findById(userId).orElseThrow());
+        own.setMessage("Свой сеанс отменён");
+        own.setCreatedAt(Instant.parse("2029-12-01T10:00:00Z"));
+        notifications.saveAndFlush(own);
+
+        long otherUserId =
+                insertReturningId(
+                        """
+                        INSERT INTO users(login, password_hash, role, registered_at)
+                        VALUES ('other', 'hash', 'USER', now()) RETURNING id
+                        """);
+        Notification foreign = new Notification();
+        foreign.setUser(users.findById(otherUserId).orElseThrow());
+        foreign.setMessage("Чужой сеанс отменён");
+        foreign.setCreatedAt(Instant.parse("2029-12-01T11:00:00Z"));
+        notifications.saveAndFlush(foreign);
+
+        assertThat(notifications.findAllByUser_Login("viewer", PageRequest.of(0, 20)))
+                .extracting(Notification::getMessage)
+                .containsExactly("Свой сеанс отменён");
+        assertThat(notifications.countByUser_LoginAndReadAtIsNull("viewer")).isOne();
+
+        Instant readAt = Instant.parse("2029-12-01T12:00:00Z");
+        assertThat(notifications.markAllRead("viewer", readAt)).isOne();
+        entityManager.clear();
+
+        assertThat(notifications.findById(own.getId()).orElseThrow().getReadAt()).isEqualTo(readAt);
+        assertThat(notifications.findById(foreign.getId()).orElseThrow().getReadAt()).isNull();
     }
 
     private Booking saveBooking() {

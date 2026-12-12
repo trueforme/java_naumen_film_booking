@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Уведомления — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 mb-4">
+        <div>
+            <h1 class="h2 mb-1">Уведомления</h1>
+            <p class="text-body-secondary mb-0">
+                Новые сообщения о бронированиях и сеансах. Время указано в UTC.
+            </p>
+        </div>
+        <form th:if="${unreadNotificationCount > 0}"
+              th:action="@{/account/notifications/read-all}" method="post">
+            <button class="btn btn-outline-secondary" type="submit">
+                Прочитать все
+            </button>
+        </form>
+    </div>
+
+    <div th:if="${page.empty}" class="empty-state rounded-3 border bg-body p-4 text-center">
+        <h2 class="h5">Уведомлений пока нет</h2>
+        <p class="text-body-secondary mb-0">
+            Здесь появятся важные сообщения о ваших бронированиях и сеансах.
+        </p>
+    </div>
+
+    <div th:unless="${page.empty}" class="vstack gap-3">
+        <article th:each="notification : ${page.content}"
+                 class="card shadow-sm"
+                 th:classappend="${notification.read} ? 'border-light' : 'border-warning'">
+            <div class="card-body d-flex flex-column flex-md-row justify-content-between gap-3">
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span th:unless="${notification.read}" class="badge text-bg-warning">
+                            Новое
+                        </span>
+                        <time class="small text-body-secondary"
+                              th:datetime="${notification.createdAt}"
+                              th:text="${dateTimeFormat.format(notification.createdAt)}">
+                            01.01.2030 10:00
+                        </time>
+                    </div>
+                    <p class="mb-0" th:text="${notification.message}">Текст уведомления</p>
+                </div>
+                <form th:unless="${notification.read}"
+                      th:action="@{/account/notifications/{id}/read(id=${notification.id})}"
+                      method="post" class="flex-shrink-0">
+                    <input type="hidden" name="page" th:value="${page.number}">
+                    <input type="hidden" name="size" th:value="${page.size}">
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">
+                        Отметить прочитанным
+                    </button>
+                </form>
+            </div>
+        </article>
+    </div>
+
+    <nav th:if="${page.totalPages > 1}"
+         class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4"
+         aria-label="Страницы уведомлений">
+        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
+           th:href="@{/account/notifications(page=${page.number - 1},size=${page.size})}">
+            Назад
+        </a>
+        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/account/notifications(page=${page.number + 1},size=${page.size})}">
+            Далее
+        </a>
+    </nav>
+</main>
+</body>
+</html>

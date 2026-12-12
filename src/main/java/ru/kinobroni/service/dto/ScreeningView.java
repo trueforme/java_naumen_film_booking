@@ -1,7 +1,5 @@
 package ru.kinobroni.service.dto;
 
-import ru.kinobroni.domain.ScreeningStatus;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -14,4 +12,4 @@ public record ScreeningView(
         Instant startsAt,
         Instant endsAt,
         BigDecimal price,
-        ScreeningStatus status) {}
+        ScreeningStatusView status) {}
