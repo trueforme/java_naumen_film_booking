@@ -29,6 +29,7 @@ import ru.kinobroni.repository.UserRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -101,6 +102,35 @@ class RepositoryTests extends DatabaseTestSupport {
     }
 
     @Test
+    void loadsBookingItemsForCsvReportPeriodWithRequiredRelations() {
+        ScreeningSeat screeningSeat = screeningSeats.findById(screeningSeatId).orElseThrow();
+        saveItem(saveBooking(), screeningSeat);
+        entityManager.clear();
+
+        List<BookingItem> rows =
+                items.findAllForReport(
+                        Instant.parse("2029-12-01T00:00:00Z"),
+                        Instant.parse("2029-12-02T00:00:00Z"));
+
+        assertThat(rows)
+                .singleElement()
+                .satisfies(
+                        item -> {
+                            assertThat(item.getBooking().getUser().getLogin()).isEqualTo("viewer");
+                            assertThat(item.getBooking().getScreening().getMovie().getTitle())
+                                    .isEqualTo("Фильм");
+                            assertThat(item.getScreeningSeat().getSeat().getRowNumber())
+                                    .isEqualTo(1);
+                            assertThat(item.getPrice()).isEqualByComparingTo("300.00");
+                        });
+        assertThat(
+                        items.findAllForReport(
+                                Instant.parse("2029-12-02T00:00:00Z"),
+                                Instant.parse("2029-12-03T00:00:00Z")))
+                .isEmpty();
+    }
+
+    @Test
     void preservesReportParametersAndCsv() {
         byte[] csv = "number,price\n1,300.00\n".getBytes(StandardCharsets.UTF_8);
         Report report = new Report();
@@ -113,11 +143,14 @@ class RepositoryTests extends DatabaseTestSupport {
         reports.saveAndFlush(report);
         entityManager.clear();
 
-        Report loaded = reports.findById(report.getId()).orElseThrow();
+        Report loaded = reports.findWithRequestedByById(report.getId()).orElseThrow();
         assertThat(loaded.getParameters()).containsEntry("format", "csv");
         assertThat(loaded.getContent()).containsExactly(csv);
         assertThat(loaded.getCreatedAt()).isEqualTo(report.getCreatedAt());
         assertThat(loaded.getRequestedBy().getId()).isEqualTo(userId);
+        assertThat(reports.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 20)))
+                .extracting(Report::getId)
+                .containsExactly(report.getId());
     }
 
     @Test

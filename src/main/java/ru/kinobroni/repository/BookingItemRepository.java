@@ -1,15 +1,19 @@
 package ru.kinobroni.repository;
 
-import java.util.Collection;
-import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
 import ru.kinobroni.domain.BookingItem;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 
 public interface BookingItemRepository extends JpaRepository<BookingItem, Long> {
 
-    @Query("""
+    @Query(
+            """
             select i from BookingItem i
             join fetch i.screeningSeat ss
             join fetch ss.seat s
@@ -17,4 +21,19 @@ public interface BookingItemRepository extends JpaRepository<BookingItem, Long> 
             order by i.booking.id, s.rowNumber, s.seatNumber
             """)
     List<BookingItem> findAllForBookings(@Param("bookingIds") Collection<Long> bookingIds);
+
+    @Query(
+            """
+            select item from BookingItem item
+            join fetch item.booking booking
+            join fetch booking.user
+            join fetch booking.screening screening
+            join fetch screening.movie
+            join fetch screening.hall
+            join fetch item.screeningSeat screeningSeat
+            join fetch screeningSeat.seat seat
+            where booking.createdAt >= :from and booking.createdAt < :to
+            order by booking.createdAt, booking.id, seat.rowNumber, seat.seatNumber
+            """)
+    List<BookingItem> findAllForReport(@Param("from") Instant from, @Param("to") Instant to);
 }

@@ -14,6 +14,8 @@ import ru.kinobroni.service.HallConflictException;
 import ru.kinobroni.service.HallNotFoundException;
 import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.MovieNotFoundException;
+import ru.kinobroni.service.ReportNotFoundException;
+import ru.kinobroni.service.ReportNotReadyException;
 import ru.kinobroni.service.ScreeningConflictException;
 import ru.kinobroni.service.ScreeningNotFoundException;
 
@@ -25,6 +27,7 @@ public record AdminError(int status, String message) {
         if (error instanceof HallNotFoundException
                 || error instanceof BookingNotFoundException
                 || error instanceof MovieNotFoundException
+                || error instanceof ReportNotFoundException
                 || error instanceof ScreeningNotFoundException) {
             return new AdminError(404, error.getMessage());
         }
@@ -34,7 +37,9 @@ public record AdminError(int status, String message) {
         if (error instanceof InputValidationException) {
             return new AdminError(400, error.getMessage());
         }
-        if (error instanceof HallConflictException || error instanceof ScreeningConflictException) {
+        if (error instanceof HallConflictException
+                || error instanceof ScreeningConflictException
+                || error instanceof ReportNotReadyException) {
             return new AdminError(409, error.getMessage());
         }
         if (error instanceof HttpMediaTypeNotSupportedException) {
