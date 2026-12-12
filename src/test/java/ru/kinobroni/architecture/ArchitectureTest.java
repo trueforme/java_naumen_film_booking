@@ -45,16 +45,16 @@ class ArchitectureTest {
     static final ArchRule WEB_MUST_NOT_USE_DOMAIN_DIRECTLY =
             noClasses()
                     .that()
-                    .resideInAPackage("..web..")
+                    .resideInAPackage("ru.kinobroni.web..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..domain..")
-                    .because("the web layer must use service contracts instead of persistence entities");
+                    .resideInAPackage("ru.kinobroni.domain..")
+                    .because(
+                            "the web layer must use service contracts instead of persistence entities");
 
     @ArchTest
     static final ArchRule TOP_LEVEL_PACKAGES_MUST_BE_FREE_OF_CYCLES =
-            slices()
-                    .matching("ru.kinobroni.(*)..")
+            slices().matching("ru.kinobroni.(*)..")
                     .should()
                     .beFreeOfCycles()
                     .because("package cycles make layer boundaries unstable");
