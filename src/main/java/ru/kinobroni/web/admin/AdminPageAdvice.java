@@ -1,5 +1,7 @@
 package ru.kinobroni.web.admin;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,8 +37,8 @@ public class AdminPageAdvice {
     }
 
     @ExceptionHandler(Exception.class)
-    public ModelAndView handle(Exception exception) {
-        AdminError error = AdminError.from(exception);
+    public ModelAndView handle(Exception exception, HttpServletRequest request) {
+        AdminError error = AdminError.from(exception, request);
         return new ModelAndView(
                 "error",
                 Map.of("status", error.status(), "errorDetail", error.message()),

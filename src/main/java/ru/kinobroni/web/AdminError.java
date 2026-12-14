@@ -1,5 +1,7 @@
 package ru.kinobroni.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -7,7 +9,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 
 import ru.kinobroni.service.BookingNotFoundException;
 import ru.kinobroni.service.HallConflictException;
@@ -17,11 +21,18 @@ import ru.kinobroni.service.MovieNotFoundException;
 import ru.kinobroni.service.ScreeningConflictException;
 import ru.kinobroni.service.ScreeningNotFoundException;
 
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.regex.Pattern;
+
 public record AdminError(int status, String message) {
 
     private static final Logger LOG = LoggerFactory.getLogger(AdminError.class);
 
-    public static AdminError from(Exception error) {
+    private static final Pattern SQLSTATE = Pattern.compile("[0-9A-Z]{5}");
+
+    public static AdminError from(Exception error, HttpServletRequest request) {
         if (error instanceof HallNotFoundException
                 || error instanceof BookingNotFoundException
                 || error instanceof MovieNotFoundException
@@ -46,7 +57,34 @@ public record AdminError(int status, String message) {
                 || error instanceof BindException) {
             return new AdminError(400, "Некорректные параметры запроса");
         }
-        LOG.error("Ошибка административного запроса: {}", error.getClass().getName());
+        String operation =
+                request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE)
+                                instanceof HandlerMethod handler
+                        ? handler.getBeanType().getSimpleName()
+                                + "."
+                                + handler.getMethod().getName()
+                        : "admin";
+        String sqlstate = sqlstate(error);
+        if (sqlstate == null) {
+            LOG.error("Ошибка операции {}: {}", operation, error.getClass().getName());
+        } else {
+            LOG.error("Ошибка БД в операции {}: SQLSTATE={}", operation, sqlstate);
+        }
         return new AdminError(500, "Не удалось выполнить операцию, попробуйте позже");
+    }
+
+    private static String sqlstate(Throwable error) {
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = error;
+                cause != null && visited.add(cause);
+                cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if (state != null && SQLSTATE.matcher(state).matches()) {
+                    return state;
+                }
+            }
+        }
+        return null;
     }
 }

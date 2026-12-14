@@ -1,7 +1,9 @@
 package ru.kinobroni.config;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -14,16 +16,21 @@ import jakarta.servlet.http.HttpSession;
 import net.bull.javamelody.JavaMelodyAutoConfiguration;
 import net.bull.javamelody.JavaMelodyConfigurationProperties;
 import net.bull.javamelody.MonitoringFilter;
+import net.bull.javamelody.internal.web.CounterServletResponseWrapper;
 
+import org.apache.catalina.core.ApplicationContextFacade;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.RegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "javamelody", name = "enabled", matchIfMissing = true)
@@ -34,45 +41,140 @@ class MonitoringConfiguration {
     @Bean(name = JavaMelodyAutoConfiguration.REGISTRATION_BEAN_NAME)
     RegistrationBean monitoringFilter(
             JavaMelodyConfigurationProperties properties, SecurityProperties security) {
-        // MockMvc initializes exposed FilterRegistrationBeans without a real servlet container.
-        var initializer =
-                new RegistrationBean() {
-                    @Override
-                    protected String getDescription() {
-                        return "JavaMelody monitoring filter";
-                    }
-
-                    @Override
-                    protected void register(String description, ServletContext servletContext) {
-                        try {
-                            registration(properties).onStartup(servletContext);
-                        } catch (IOException | ServletException e) {
-                            throw new IllegalStateException("Cannot initialize JavaMelody", e);
-                        }
-                    }
-                };
-        initializer.setOrder(security.getFilter().getOrder() + 1);
-        return initializer;
-    }
-
-    private FilterRegistrationBean<MonitoringFilter> registration(
-            JavaMelodyConfigurationProperties properties) throws IOException {
-        var filter = new AggregateMonitoringFilter();
-        filter.setApplicationType("Spring Boot");
-        var registration = new FilterRegistrationBean<MonitoringFilter>(filter);
-        registration.setName("javamelody");
-        registration.addUrlPatterns("/*");
-        registration.setDispatcherTypes(DispatcherType.REQUEST);
-        registration.setAsyncSupported(true);
+        var filter = new TomcatMonitoringFilter();
+        var registration = registration("javamelody", filter, "/*");
+        registration.setOrder(security.getFilter().getOrder() - 1);
         properties.getInitParameters().forEach(registration::addInitParameter);
         registration.addInitParameter("monitoring-path", MONITORING_PATH);
-        // JavaMelody also writes a diagnostic report on shutdown; keep the directory private.
-        registration.addInitParameter(
-                "storage-directory", Files.createTempDirectory("kinobroni-monitoring-").toString());
         return registration;
     }
 
-    private static class AggregateMonitoringFilter extends MonitoringFilter {
+    @Bean
+    RegistrationBean monitoringReport(SecurityProperties security) {
+        var registration =
+                registration(
+                        "javamelody-report",
+                        (request, response, chain) -> {
+                            var melody =
+                                    (AggregateMonitoringFilter)
+                                            request.getServletContext()
+                                                    .getAttribute(
+                                                            AggregateMonitoringFilter.class
+                                                                    .getName());
+                            if (melody == null) {
+                                chain.doFilter(request, response);
+                                return;
+                            }
+                            melody.report(
+                                    (HttpServletRequest) request,
+                                    (HttpServletResponse) response,
+                                    chain);
+                        },
+                        MONITORING_PATH);
+        registration.setOrder(security.getFilter().getOrder() + 1);
+        return registration;
+    }
+
+    private FilterRegistrationBean<Filter> registration(String name, Filter filter, String path) {
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setName(name);
+        registration.addUrlPatterns(path);
+        registration.setDispatcherTypes(DispatcherType.REQUEST);
+        registration.setAsyncSupported(true);
+        return registration;
+    }
+
+    private static final class TomcatMonitoringFilter implements Filter {
+        private AggregateMonitoringFilter delegate;
+
+        @Override
+        public void init(FilterConfig config) throws ServletException {
+            var context = config.getServletContext();
+            // MockMvc initializes registered filters too; JavaMelody has JVM-wide state.
+            if (!(context instanceof ApplicationContextFacade)) {
+                return;
+            }
+            try {
+                var storage = Files.createTempDirectory("kinobroni-monitoring-");
+                var melody = new AggregateMonitoringFilter(storage);
+                melody.setApplicationType("Spring Boot");
+                melody.init(new MonitoringFilterConfig(config, storage));
+                delegate = melody;
+                context.setAttribute(AggregateMonitoringFilter.class.getName(), melody);
+            } catch (IOException e) {
+                throw new ServletException("Cannot initialize JavaMelody storage", e);
+            }
+        }
+
+        @Override
+        public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+                throws IOException, ServletException {
+            if (delegate == null) {
+                chain.doFilter(request, response);
+            } else {
+                delegate.doFilter(request, response, chain);
+            }
+        }
+
+        @Override
+        public void destroy() {
+            if (delegate != null) {
+                delegate.destroy();
+            }
+        }
+    }
+
+    private record MonitoringFilterConfig(FilterConfig config, Path storage)
+            implements FilterConfig {
+        @Override
+        public String getFilterName() {
+            return config.getFilterName();
+        }
+
+        @Override
+        public ServletContext getServletContext() {
+            return config.getServletContext();
+        }
+
+        @Override
+        public String getInitParameter(String name) {
+            return "storage-directory".equals(name)
+                    ? storage.toString()
+                    : config.getInitParameter(name);
+        }
+
+        @Override
+        public java.util.Enumeration<String> getInitParameterNames() {
+            var names = java.util.Collections.list(config.getInitParameterNames());
+            if (!names.contains("storage-directory")) {
+                names.add("storage-directory");
+            }
+            return java.util.Collections.enumeration(names);
+        }
+    }
+
+    private static final class AggregateMonitoringFilter extends MonitoringFilter {
+        private final Path storage;
+
+        private AggregateMonitoringFilter(Path storage) {
+            this.storage = storage;
+        }
+
+        @Override
+        public void destroy() {
+            try {
+                super.destroy();
+            } finally {
+                try {
+                    FileSystemUtils.deleteRecursively(storage);
+                } catch (IOException e) {
+                    LoggerFactory.getLogger(MonitoringConfiguration.class)
+                            .warn(
+                                    "Не удалось удалить временный каталог JavaMelody: {}",
+                                    e.getClass().getSimpleName());
+                }
+            }
+        }
 
         @Override
         protected String getMonitoringUrl(HttpServletRequest request) {
@@ -89,34 +191,43 @@ class MonitoringConfiguration {
             return true;
         }
 
+        private void report(
+                HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws IOException, ServletException {
+            if (!request.getRequestURI().equals(getMonitoringUrl(request))) {
+                chain.doFilter(request, response);
+                return;
+            }
+            if (!isAllowed(request, response)) {
+                return;
+            }
+            if (!"GET".equals(request.getMethod()) || request.getQueryString() != null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return;
+            }
+            // The built-in HTML report includes raw JVM arguments and diagnostic data.
+            super.doFilter(
+                    new HttpServletRequestWrapper(request) {
+                        @Override
+                        public String getParameter(String name) {
+                            return "format".equals(name) ? "prometheus" : null;
+                        }
+                    },
+                    response,
+                    chain);
+        }
+
         @Override
         public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
                 throws IOException, ServletException {
             var httpRequest = (HttpServletRequest) request;
-            var httpResponse = (HttpServletResponse) response;
             if (httpRequest.getRequestURI().equals(getMonitoringUrl(httpRequest))) {
-                if (!isAllowed(httpRequest, httpResponse)) {
-                    return;
-                }
-                if (!"GET".equals(httpRequest.getMethod())
-                        || httpRequest.getQueryString() != null) {
-                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    return;
-                }
-                // The built-in HTML report includes raw JVM arguments and diagnostic data.
-                super.doFilter(
-                        new HttpServletRequestWrapper(httpRequest) {
-                            @Override
-                            public String getParameter(String name) {
-                                return "format".equals(name) ? "prometheus" : null;
-                            }
-                        },
-                        response,
-                        chain);
+                chain.doFilter(request, response);
                 return;
             }
 
-            // Use a metadata-only request for JavaMelody without changing the app's input.
+            // JavaMelody persists thrown exceptions even when its error counter is hidden.
+            var outcome = new AggregateResponse((HttpServletResponse) response);
             super.doFilter(
                     new HttpServletRequestWrapper(httpRequest) {
                         @Override
@@ -139,14 +250,59 @@ class MonitoringConfiguration {
                             return null;
                         }
                     },
-                    response,
-                    (ignored, wrappedResponse) -> chain.doFilter(request, wrappedResponse));
+                    outcome,
+                    (ignored, wrappedResponse) -> {
+                        try {
+                            chain.doFilter(request, wrappedResponse);
+                        } catch (IOException
+                                | ServletException
+                                | RuntimeException
+                                | Error failure) {
+                            outcome.failure = failure;
+                        }
+                    });
+            outcome.rethrow();
         }
 
         @Override
         protected HttpServletRequest createRequestWrapper(
                 HttpServletRequest request, HttpServletResponse response) {
             return request;
+        }
+
+        @Override
+        protected CounterServletResponseWrapper createResponseWrapper(
+                HttpServletRequest request, HttpServletResponse response) {
+            return (AggregateResponse) response;
+        }
+    }
+
+    private static final class AggregateResponse extends CounterServletResponseWrapper {
+        private Throwable failure;
+
+        private AggregateResponse(HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public int getCurrentStatus() {
+            return failure == null ? getStatus() : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+        }
+
+        @Override
+        public void flushStream() {
+            // Let the servlet container commit or handle the original exception as usual.
+        }
+
+        private void rethrow() throws IOException, ServletException {
+            switch (failure) {
+                case IOException io -> throw io;
+                case ServletException servlet -> throw servlet;
+                case RuntimeException runtime -> throw runtime;
+                case Error error -> throw error;
+                case null -> {}
+                default -> throw new AssertionError(failure);
+            }
         }
     }
 }
