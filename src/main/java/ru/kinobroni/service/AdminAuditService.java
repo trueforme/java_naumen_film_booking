@@ -1,5 +1,7 @@
 package ru.kinobroni.service;
 
+import jakarta.persistence.Tuple;
+
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,17 +27,27 @@ public class AdminAuditService {
     /** Лишняя строка определяет наличие продолжения, но не становится границей курсора. */
     public JournalPage listEvents(Cursor before) {
         Limit limit = Limit.of(PAGE_SIZE + 1);
-        List<AuditEventView> rows =
+        List<Tuple> rows =
                 before == null
                         ? events.findNewestForAdmin(limit)
                         : events.findOlderForAdmin(before.createdAt(), before.id(), limit);
+        List<AuditEventView> shown =
+                rows.stream().limit(PAGE_SIZE).map(AdminAuditService::toView).toList();
         if (rows.size() <= PAGE_SIZE) {
-            return new JournalPage(List.copyOf(rows), null);
+            return new JournalPage(shown, null);
         }
-        AuditEventView lastShown = rows.get(PAGE_SIZE - 1);
-        return new JournalPage(
-                List.copyOf(rows.subList(0, PAGE_SIZE)),
-                new Cursor(lastShown.createdAt(), lastShown.id()));
+        AuditEventView lastShown = shown.getLast();
+        return new JournalPage(shown, new Cursor(lastShown.createdAt(), lastShown.id()));
+    }
+
+    private static AuditEventView toView(Tuple row) {
+        return new AuditEventView(
+                row.get("id", Long.class),
+                row.get("createdAt", Instant.class),
+                row.get("actorLogin", String.class),
+                row.get("action", String.class),
+                row.get("entityType", String.class),
+                row.get("entityId", Long.class));
     }
 
     /** Исключающая граница: точное время и ID последней показанной строки, не ID объекта. */

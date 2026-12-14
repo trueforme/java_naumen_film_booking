@@ -12,7 +12,7 @@ import ru.kinobroni.domain.Booking;
 import ru.kinobroni.domain.BookingStatus;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.repository.BookingItemRepository;
-import ru.kinobroni.repository.BookingItemRepository.BookingTotals;
+import ru.kinobroni.repository.BookingItemRepository.BookingTotalsRepository;
 import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.service.dto.AccountBookingView;
 import ru.kinobroni.service.dto.AccountBookingView.Place;
@@ -55,7 +55,9 @@ public class AccountBookingService {
         var totals =
                 items.findTotals(result.stream().map(Booking::getId).toList()).stream()
                         .collect(
-                                Collectors.toMap(BookingTotals::getBookingId, Function.identity()));
+                                Collectors.toMap(
+                                        BookingTotalsRepository::getBookingId,
+                                        Function.identity()));
         return result.map(
                 booking -> {
                     var screening = booking.getScreening();

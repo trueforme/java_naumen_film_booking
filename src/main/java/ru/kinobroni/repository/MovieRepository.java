@@ -10,13 +10,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import ru.kinobroni.domain.Movie;
-import ru.kinobroni.service.dto.MovieCatalogView.MovieSummary;
 
 import java.util.Optional;
 
 public interface MovieRepository extends JpaRepository<Movie, Long> {
 
-    Page<MovieSummary> findAllByPublishedTrueOrderByTitleAscIdAsc(Pageable pageable);
+    Page<Movie> findAllByPublishedTrueOrderByTitleAscIdAsc(Pageable pageable);
 
     Optional<Movie> findByIdAndPublishedTrue(long id);
 
