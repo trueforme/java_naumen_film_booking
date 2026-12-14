@@ -9,5 +9,6 @@ public record MovieCatalogView(MovieSummary movie, String description, List<Show
     public record MovieSummary(
             long id, String title, String genre, int durationMinutes, int ageRating) {}
 
-    public record Showtime(long id, Instant startsAt, String hallName, BigDecimal price) {}
+    public record Showtime(
+            long id, Instant startsAt, String hallName, BigDecimal price, boolean hasFreeSeats) {}
 }

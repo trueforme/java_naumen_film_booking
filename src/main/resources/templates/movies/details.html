@@ -5,13 +5,13 @@
 <body>
 <main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1" th:with="movie=${details.movie}">
     <a class="d-inline-block mb-3" th:href="@{/movies}">К афише</a>
-    <h1 class="h2" th:text="${movie.title}"></h1>
-    <p class="text-body-secondary">
+    <h1 class="h2 movie-wrap" th:text="${movie.title}"></h1>
+    <p class="text-body-secondary movie-wrap">
         <span th:text="${movie.genre}"></span> ·
         <span th:text="|${movie.durationMinutes} мин|"></span> ·
         <span th:text="|${movie.ageRating}+|"></span>
     </p>
-    <p class="text-break" th:text="${details.description}"></p>
+    <p class="movie-description movie-wrap" th:text="${details.description}"></p>
 
     <section class="mt-4" aria-labelledby="schedule-title">
         <h2 class="h4" id="schedule-title">Расписание сеансов</h2>
@@ -29,11 +29,17 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="showtime : ${details.showtimes}">
-                    <td th:text="${dateTimeFormat.format(showtime.startsAt)}"></td>
+                <tr th:each="showtime : ${details.showtimes}"
+                    th:with="start=${dateTimeFormat.format(showtime.startsAt)}">
+                    <td th:text="${start}"></td>
                     <td th:text="${showtime.hallName}"></td>
                     <td class="text-nowrap" th:text="|${#numbers.formatDecimal(showtime.price, 1, 2)} ₽|"></td>
-                    <td><a class="btn btn-warning btn-sm" th:href="@{/screenings/{id}/seats(id=${showtime.id})}">Выбрать места</a></td>
+                    <td>
+                        <a class="btn btn-warning btn-sm" th:if="${showtime.hasFreeSeats}"
+                           th:href="@{/screenings/{id}/seats(id=${showtime.id})}"
+                           th:aria-label="|Выбрать места — ${start} (UTC), ${showtime.hallName}, сеанс №${showtime.id}|">Выбрать места</a>
+                        <span class="text-body-secondary" th:unless="${showtime.hasFreeSeats}">Свободных мест нет</span>
+                    </td>
                 </tr>
                 </tbody>
             </table>
