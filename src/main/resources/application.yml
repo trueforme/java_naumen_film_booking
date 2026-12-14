@@ -20,6 +20,9 @@ spring:
           time_zone: UTC
 
 server:
+  tomcat:
+    # До 100 × 100 мест плюс operationId и CSRF-токен.
+    max-parameter-count: 10002
   servlet:
     session:
       tracking-modes: cookie

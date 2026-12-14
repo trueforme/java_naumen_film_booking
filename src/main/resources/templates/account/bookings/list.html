@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Мои бронирования — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <h1 class="h2">Мои бронирования</h1>
+    <p class="text-body-secondary">Время указано в UTC.</p>
+    <p th:if="${page.empty}">На этой странице бронирований нет.</p>
+    <div th:unless="${page.empty}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Номер брони</th><th>Фильм и сеанс</th><th>Зал</th><th>Места</th><th>Сумма</th><th>Статус</th></tr></thead>
+            <tbody><tr th:each="booking : ${page.content}">
+                <td><a th:href="@{/account/bookings/{id}(id=${booking.id})}" th:text="${booking.number}"></a></td>
+                <td><span th:text="${booking.movieTitle}"></span>
+                    <div class="small text-body-secondary" th:text="${dateTimeFormat.format(booking.startsAt)}"></div></td>
+                <td th:text="${booking.hallName}"></td>
+                <td><span th:each="place : ${booking.places}" class="badge text-bg-light me-1"
+                          th:text="${'Ряд ' + place.row + ', место ' + place.number}"></span></td>
+                <td class="text-nowrap" th:text="${#numbers.formatDecimal(booking.totalPrice, 1, 2) + ' ₽'}"></td>
+                <td><span th:text="${booking.cancelled ? 'Отменена' : 'Действующая'}"></span>
+                    <div th:if="${booking.cancelled}" class="small text-body-secondary" th:text="${booking.cancellationReason}"></div></td>
+            </tr></tbody>
+        </table>
+    </div>
+    <nav th:if="${page.totalPages > 1 or page.number > 0}" class="d-flex gap-2" aria-label="Страницы бронирований">
+        <a th:if="${page.number > 0}" class="btn btn-outline-secondary" th:href="@{/account/bookings}">Первая</a>
+        <a th:if="${page.hasPrevious() and page.number > 1}" class="btn btn-outline-secondary"
+           th:href="@{/account/bookings(page=${page.number - 1})}">Назад</a>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/account/bookings(page=${page.number + 1})}">Далее</a>
+    </nav>
+</main>
+</body>
+</html>

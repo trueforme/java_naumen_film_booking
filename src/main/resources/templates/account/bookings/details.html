@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Моё бронирование — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <h1 class="h2">Бронирование <code class="fs-5 text-break" th:text="${booking.number}"></code></h1>
+    <p th:if="${bookingError != null}" class="alert alert-danger" role="alert" th:text="${bookingError}"></p>
+    <dl class="row">
+        <dt class="col-sm-3">Фильм</dt><dd class="col-sm-9" th:text="${booking.movieTitle}"></dd>
+        <dt class="col-sm-3">Зал</dt><dd class="col-sm-9" th:text="${booking.hallName}"></dd>
+        <dt class="col-sm-3">Начало сеанса (UTC)</dt><dd class="col-sm-9" th:text="${dateTimeFormat.format(booking.startsAt)}"></dd>
+        <dt class="col-sm-3">Статус</dt><dd class="col-sm-9" th:text="${booking.cancelled ? 'Отменена' : 'Действующая'}"></dd>
+        <dt th:if="${booking.cancelled}" class="col-sm-3">Причина отмены</dt>
+        <dd th:if="${booking.cancelled}" class="col-sm-9" th:text="${booking.cancellationReason}"></dd>
+    </dl>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <caption>Сохранённые места и цены бронирования</caption>
+            <thead><tr><th>Ряд</th><th>Место</th><th>Цена</th></tr></thead>
+            <tbody><tr th:each="place : ${booking.places}">
+                <td th:text="${place.row}"></td><td th:text="${place.number}"></td>
+                <td th:text="${#numbers.formatDecimal(place.price, 1, 2) + ' ₽'}"></td>
+            </tr></tbody>
+            <tfoot><tr><th colspan="2">Итого</th><td th:text="${#numbers.formatDecimal(booking.totalPrice, 1, 2) + ' ₽'}"></td></tr></tfoot>
+        </table>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" th:href="@{/account/bookings}">К списку бронирований</a>
+        <form th:if="${booking.canCancel}" th:action="@{/account/bookings/{id}/cancel(id=${booking.id})}" method="post">
+            <button type="submit" class="btn btn-outline-danger">Отменить бронь</button>
+        </form>
+    </div>
+</main>
+</body>
+</html>

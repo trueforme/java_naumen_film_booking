@@ -29,6 +29,9 @@ public interface ScreeningRepository extends JpaRepository<Screening, Long> {
     @Query("select s from Screening s where s.id = :id")
     Optional<Screening> findByIdForUpdate(@Param("id") long id);
 
+    @EntityGraph(attributePaths = {"movie", "hall"})
+    Optional<Screening> findByIdAndMoviePublishedTrue(long id);
+
     boolean existsByHallId(long hallId);
 
     @Query("select distinct s.hall.id from Screening s where s.hall.id in :hallIds")

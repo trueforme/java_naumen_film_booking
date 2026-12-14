@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Места на сеанс — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1"
+      th:with="open=${layout.state.name() == 'OPEN'}, selectable=${open and layout.hasAvailablePlaces() and #authorization.expression('isAuthenticated()')}">
+    <h1 class="h2" th:text="${layout.movieTitle}"></h1>
+    <p>
+        <span th:text="${layout.hallName}"></span> ·
+        <span th:text="${dateTimeFormat.format(layout.startsAt)}"></span> (UTC) ·
+        <span th:text="${#numbers.formatDecimal(layout.price, 1, 2)}"></span> ₽ за место
+    </p>
+    <p th:if="${bookingError != null}" class="alert alert-danger" role="alert" th:text="${bookingError}"></p>
+    <p th:if="${layout.state.name() == 'CANCELLED'}" class="alert alert-secondary">Сеанс отменён.</p>
+    <p th:if="${layout.state.name() == 'CLOSED'}" class="alert alert-secondary">Бронирование на этот сеанс закрыто.</p>
+    <p th:if="${open and !layout.hasAvailablePlaces()}" class="alert alert-secondary">Свободных мест нет.</p>
+    <p th:if="${open and layout.hasAvailablePlaces()}" sec:authorize="isAnonymous()">
+        <a class="btn btn-warning" th:href="@{/screenings/{id}/seats/select(id=${layout.id})}">Войти, чтобы выбрать места</a>
+    </p>
+    <h2 class="h4">Схема мест</h2>
+    <p th:if="${selectable}">Выбор мест не удерживает их. Бронь создаётся после подтверждения.</p>
+    <form th:if="${selectable}" th:action="@{/screenings/{id}/seats(id=${layout.id})}" method="post">
+        <input type="hidden" name="operationId" th:value="${operationId}">
+        <th:block th:replace="~{:: rows(${true})}"></th:block>
+        <button class="btn btn-warning" type="submit">Подтвердить бронь</button>
+    </form>
+    <th:block th:unless="${selectable}"><th:block th:replace="~{:: rows(${false})}"></th:block></th:block>
+</main>
+<th:block th:fragment="rows(interactive)">
+    <fieldset class="mb-3" th:each="row : ${layout.rows}">
+        <legend class="fs-6 fw-semibold" th:text="${'Ряд ' + row.number}"></legend>
+        <div class="d-flex flex-wrap gap-2">
+            <div class="border rounded px-2 py-1" th:each="place : ${row.places}">
+                <label th:if="${interactive and place.available}">
+                    <input class="form-check-input" type="checkbox" name="screeningSeatId" th:value="${place.id}">
+                    <span th:text="${'Место ' + place.number}"></span>
+                </label>
+                <span th:unless="${interactive and place.available}" th:text="${'Место ' + place.number + ' — ' + (!open ? 'недоступно' : (place.available ? 'свободно' : 'занято'))}"></span>
+            </div>
+        </div>
+    </fieldset>
+</th:block>
+</body>
+</html>
