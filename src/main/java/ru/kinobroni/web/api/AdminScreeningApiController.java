@@ -20,13 +20,14 @@ import java.security.Principal;
 @RequestMapping("/api/admin/screenings")
 public class AdminScreeningApiController {
 
-    private final AdminScreeningService screenings;
+    private final AdminScreeningService adminScreeningService;
 
     private final ScreeningCancellationService cancellation;
 
     public AdminScreeningApiController(
-            AdminScreeningService screenings, ScreeningCancellationService cancellation) {
-        this.screenings = screenings;
+            AdminScreeningService adminScreeningService,
+            ScreeningCancellationService cancellation) {
+        this.adminScreeningService = adminScreeningService;
         this.cancellation = cancellation;
     }
 
@@ -40,18 +41,18 @@ public class AdminScreeningApiController {
     public PageResponse<ScreeningView> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(screenings.list(page, size));
+        return PageResponse.from(adminScreeningService.list(page, size));
     }
 
     @GetMapping("/{id}")
     public ScreeningView details(@PathVariable long id) {
-        return screenings.get(id);
+        return adminScreeningService.get(id);
     }
 
     @PostMapping
     public ResponseEntity<ScreeningView> create(@RequestBody ScreeningRequest request) {
         ScreeningView created =
-                screenings.create(
+                adminScreeningService.create(
                         request.movieId(),
                         request.hallId(),
                         request.startInstant(),

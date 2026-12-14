@@ -24,10 +24,10 @@ import java.math.BigDecimal;
 @RequestMapping("/admin/movies")
 public class AdminMovieController {
 
-    private final AdminMovieService movies;
+    private final AdminMovieService adminMovieService;
 
-    public AdminMovieController(AdminMovieService movies) {
-        this.movies = movies;
+    public AdminMovieController(AdminMovieService adminMovieService) {
+        this.adminMovieService = adminMovieService;
     }
 
     @GetMapping
@@ -35,7 +35,7 @@ public class AdminMovieController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Model model) {
-        model.addAttribute("page", movies.list(page, size));
+        model.addAttribute("page", adminMovieService.list(page, size));
         return "admin/movies/list";
     }
 
@@ -47,7 +47,7 @@ public class AdminMovieController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable long id, Model model) {
-        MovieView movie = movies.get(id);
+        MovieView movie = adminMovieService.get(id);
         model.addAttribute(
                 "form",
                 new MovieDraft(
@@ -67,7 +67,17 @@ public class AdminMovieController {
             Model model,
             HttpServletResponse response,
             RedirectAttributes redirect) {
-        return save(null, form, errors, model, response, redirect);
+        if (!errors.hasErrors()) {
+            try {
+                MovieView created = adminMovieService.create(form);
+                redirect.addFlashAttribute("successMessage", "Фильм создан");
+                return "redirect:/admin/movies/" + created.id() + "/edit";
+            } catch (InputValidationException error) {
+                errors.rejectValue(error.getField(), "movie.invalid", error.getMessage());
+            }
+        }
+        response.setStatus(400);
+        return formView(null, model);
     }
 
     @PostMapping("/{id}")
@@ -78,37 +88,26 @@ public class AdminMovieController {
             Model model,
             HttpServletResponse response,
             RedirectAttributes redirect) {
-        return save(id, form, errors, model, response, redirect);
-    }
-
-    @PostMapping("/{id}/publication")
-    public String publication(
-            @PathVariable long id, @RequestParam boolean published, RedirectAttributes redirect) {
-        movies.setPublished(id, published);
-        redirect.addFlashAttribute(
-                "successMessage", published ? "Фильм опубликован" : "Фильм скрыт");
-        return "redirect:/admin/movies";
-    }
-
-    private String save(
-            Long id,
-            MovieDraft form,
-            BindingResult errors,
-            Model model,
-            HttpServletResponse response,
-            RedirectAttributes redirect) {
         if (!errors.hasErrors()) {
             try {
-                MovieView movie = id == null ? movies.create(form) : movies.update(id, form);
-                redirect.addFlashAttribute(
-                        "successMessage", id == null ? "Фильм создан" : "Фильм обновлён");
-                return "redirect:/admin/movies/" + movie.id() + "/edit";
+                adminMovieService.update(id, form);
+                redirect.addFlashAttribute("successMessage", "Фильм обновлён");
+                return "redirect:/admin/movies/" + id + "/edit";
             } catch (InputValidationException error) {
                 errors.rejectValue(error.getField(), "movie.invalid", error.getMessage());
             }
         }
         response.setStatus(400);
         return formView(id, model);
+    }
+
+    @PostMapping("/{id}/publication")
+    public String publication(
+            @PathVariable long id, @RequestParam boolean published, RedirectAttributes redirect) {
+        adminMovieService.setPublished(id, published);
+        redirect.addFlashAttribute(
+                "successMessage", published ? "Фильм опубликован" : "Фильм скрыт");
+        return "redirect:/admin/movies";
     }
 
     private String formView(Long id, Model model) {

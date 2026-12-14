@@ -20,27 +20,27 @@ import ru.kinobroni.service.dto.MovieView;
 @RequestMapping("/api/admin/movies")
 public class AdminMovieApiController {
 
-    private final AdminMovieService movies;
+    private final AdminMovieService adminMovieService;
 
-    public AdminMovieApiController(AdminMovieService movies) {
-        this.movies = movies;
+    public AdminMovieApiController(AdminMovieService adminMovieService) {
+        this.adminMovieService = adminMovieService;
     }
 
     @GetMapping
     public PageResponse<MovieView> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(movies.list(page, size));
+        return PageResponse.from(adminMovieService.list(page, size));
     }
 
     @GetMapping("/{id}")
     public MovieView details(@PathVariable long id) {
-        return movies.get(id);
+        return adminMovieService.get(id);
     }
 
     @PostMapping
     public ResponseEntity<MovieView> create(@RequestBody MovieDraft draft) {
-        MovieView created = movies.create(draft);
+        MovieView created = adminMovieService.create(draft);
         return ResponseEntity.created(
                         ServletUriComponentsBuilder.fromCurrentRequestUri()
                                 .path("/{id}")
@@ -51,7 +51,7 @@ public class AdminMovieApiController {
 
     @PutMapping("/{id}")
     public MovieView update(@PathVariable long id, @RequestBody MovieDraft draft) {
-        return movies.update(id, draft);
+        return adminMovieService.update(id, draft);
     }
 
     @PutMapping("/{id}/publication")
@@ -59,7 +59,7 @@ public class AdminMovieApiController {
         if (request.published() == null) {
             throw new InputValidationException("published", "Укажите состояние публикации");
         }
-        return movies.setPublished(id, request.published());
+        return adminMovieService.setPublished(id, request.published());
     }
 
     public record PublicationRequest(Boolean published) {}

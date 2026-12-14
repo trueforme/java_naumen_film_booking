@@ -24,35 +24,20 @@ import ru.kinobroni.service.dto.ScreeningView;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.temporal.ChronoField;
 
 @Controller
 @RequestMapping("/admin/screenings")
 public class AdminScreeningController {
 
-    private static final DateTimeFormatter SCREENING_TIME =
-            new DateTimeFormatterBuilder()
-                    .appendPattern("dd.MM.yyyy HH:mm:ss")
-                    .appendFraction(ChronoField.NANO_OF_SECOND, 0, 6, true)
-                    .toFormatter()
-                    .withZone(ZoneOffset.UTC);
-
-    private final AdminScreeningService screenings;
+    private final AdminScreeningService adminScreeningService;
     private final ScreeningCancellationService cancellation;
     private final Clock clock;
 
-    @ModelAttribute("screeningTimeFormat")
-    public DateTimeFormatter screeningTimeFormat() {
-        return SCREENING_TIME;
-    }
-
     public AdminScreeningController(
-            AdminScreeningService screenings,
+            AdminScreeningService adminScreeningService,
             ScreeningCancellationService cancellation,
             Clock clock) {
-        this.screenings = screenings;
+        this.adminScreeningService = adminScreeningService;
         this.cancellation = cancellation;
         this.clock = clock;
     }
@@ -69,13 +54,13 @@ public class AdminScreeningController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Model model) {
-        model.addAttribute("page", screenings.list(page, size));
+        model.addAttribute("page", adminScreeningService.list(page, size));
         return "admin/screenings/list";
     }
 
     @GetMapping("/{id}")
     public String details(@PathVariable long id, Model model) {
-        ScreeningView screening = screenings.get(id);
+        ScreeningView screening = adminScreeningService.get(id);
         model.addAttribute("screening", screening);
         model.addAttribute(
                 "canCancel",
@@ -103,7 +88,7 @@ public class AdminScreeningController {
         }
         try {
             ScreeningView created =
-                    screenings.create(
+                    adminScreeningService.create(
                             form.movieId(),
                             form.hallId(),
                             form.startsAt() == null
@@ -126,7 +111,7 @@ public class AdminScreeningController {
     }
 
     private String formView(Model model) {
-        model.addAttribute("options", screenings.creationOptions());
+        model.addAttribute("options", adminScreeningService.creationOptions());
         return "admin/screenings/form";
     }
 }
