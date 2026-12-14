@@ -28,6 +28,14 @@ body {
     border-style: dashed !important;
 }
 
+.movie-wrap {
+    overflow-wrap: anywhere;
+}
+
+.movie-description {
+    white-space: pre-wrap;
+}
+
 .admin-navigation {
     --bs-nav-pills-link-active-bg: var(--kb-accent);
     --bs-nav-pills-link-active-color: var(--bs-dark);

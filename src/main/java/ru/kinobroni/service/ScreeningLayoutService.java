@@ -70,9 +70,13 @@ public class ScreeningLayoutService {
         if (screening.getStatus() == ScreeningStatus.CANCELLED) {
             return State.CANCELLED;
         }
-        return now.isBefore(screening.getStartsAt().plus(BOOKING_GRACE_PERIOD))
+        return screening.getStartsAt().isAfter(bookingStartsAfter(now))
                         && now.isBefore(screening.getEndsAt())
                 ? State.OPEN
                 : State.CLOSED;
+    }
+
+    static Instant bookingStartsAfter(Instant now) {
+        return now.minus(BOOKING_GRACE_PERIOD);
     }
 }

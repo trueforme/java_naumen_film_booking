@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title th:text="|${details.movie.title} — КиноБрони|">Фильм — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1" th:with="movie=${details.movie}">
+    <a class="d-inline-block mb-3" th:href="@{/movies}">К афише</a>
+    <h1 class="h2 movie-wrap" th:text="${movie.title}"></h1>
+    <p class="text-body-secondary movie-wrap">
+        <span th:text="${movie.genre}"></span> ·
+        <span th:text="|${movie.durationMinutes} мин|"></span> ·
+        <span th:text="|${movie.ageRating}+|"></span>
+    </p>
+    <p class="movie-description movie-wrap" th:text="${details.description}"></p>
+
+    <section class="mt-4" aria-labelledby="schedule-title">
+        <h2 class="h4" id="schedule-title">Расписание сеансов</h2>
+        <p class="empty-state rounded-3 border bg-body p-4" th:if="${details.showtimes.empty}">
+            Сейчас нет сеансов, открытых для бронирования.
+        </p>
+        <div class="table-responsive" th:unless="${details.showtimes.empty}">
+            <table class="table align-middle" aria-labelledby="schedule-title">
+                <thead>
+                <tr>
+                    <th scope="col">Дата и время (UTC)</th>
+                    <th scope="col">Зал</th>
+                    <th scope="col">Цена за место</th>
+                    <th scope="col">Места</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="showtime : ${details.showtimes}"
+                    th:with="start=${dateTimeFormat.format(showtime.startsAt)}">
+                    <td th:text="${start}"></td>
+                    <td th:text="${showtime.hallName}"></td>
+                    <td class="text-nowrap" th:text="|${#numbers.formatDecimal(showtime.price, 1, 2)} ₽|"></td>
+                    <td>
+                        <a class="btn btn-warning btn-sm" th:if="${showtime.hasFreeSeats}"
+                           th:href="@{/screenings/{id}/seats(id=${showtime.id})}"
+                           th:aria-label="|Выбрать места — ${start} (UTC), ${showtime.hallName}, сеанс №${showtime.id}|">Выбрать места</a>
+                        <span class="text-body-secondary" th:unless="${showtime.hasFreeSeats}">Свободных мест нет</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>

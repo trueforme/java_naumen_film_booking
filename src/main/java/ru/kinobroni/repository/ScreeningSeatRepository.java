@@ -20,6 +20,13 @@ public interface ScreeningSeatRepository extends JpaRepository<ScreeningSeat, Lo
             """)
     List<ScreeningSeat> findLayout(@Param("screeningId") long screeningId);
 
+    @Query(
+            """
+            select distinct ss.screening.id from ScreeningSeat ss
+            where ss.screening.id in :screeningIds and ss.currentBookingItem is null
+            """)
+    List<Long> findScreeningIdsWithFreeSeats(@Param("screeningIds") Collection<Long> screeningIds);
+
     long countByScreeningIdAndIdIn(long screeningId, Collection<Long> ids);
 
     boolean existsByScreeningIdAndIdInAndCurrentBookingItemIsNotNull(

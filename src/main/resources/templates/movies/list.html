@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Афиша — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <h1 class="h2 mb-3">Афиша</h1>
+    <p class="empty-state rounded-3 border bg-body p-4" th:if="${page.totalElements == 0}">В афише пока нет фильмов.</p>
+    <p class="empty-state rounded-3 border bg-body p-4" th:if="${page.empty and page.totalElements > 0}">
+        Такой страницы нет. <a th:href="@{/movies}">К первой странице</a>
+    </p>
+    <ul class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 list-unstyled" th:unless="${page.empty}">
+        <li class="col" th:each="movie : ${page.content}">
+            <div class="card h-100">
+                <div class="card-body movie-wrap">
+                    <h2 class="h4 card-title">
+                        <a th:href="@{/movies/{id}(id=${movie.id})}" th:text="${movie.title}"></a>
+                    </h2>
+                    <p class="card-text text-body-secondary mb-0">
+                        <span th:text="${movie.genre}"></span> ·
+                        <span th:text="|${movie.durationMinutes} мин|"></span> ·
+                        <span th:text="|${movie.ageRating}+|"></span>
+                    </p>
+                </div>
+            </div>
+        </li>
+    </ul>
+    <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Страницы афиши"
+         th:if="${!page.empty and page.totalPages > 1}">
+        <a th:if="${page.hasPrevious()}" th:href="@{/movies(page=${page.number - 1})}" rel="prev">Назад</a>
+        <span th:text="|Страница ${page.number + 1} из ${page.totalPages}|"></span>
+        <a th:if="${page.hasNext()}" th:href="@{/movies(page=${page.number + 1})}" rel="next">Далее</a>
+    </nav>
+</main>
+</body>
+</html>
