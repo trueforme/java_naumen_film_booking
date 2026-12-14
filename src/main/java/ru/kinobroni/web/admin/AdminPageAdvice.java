@@ -7,11 +7,10 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.servlet.ModelAndView;
 
 import ru.kinobroni.web.AdminError;
+import ru.kinobroni.web.ScreeningTimeFormat;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.temporal.ChronoField;
 import java.util.Map;
 
 @ControllerAdvice(basePackageClasses = AdminHomeController.class)
@@ -20,16 +19,9 @@ public class AdminPageAdvice {
     private static final DateTimeFormatter DATE_TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneOffset.UTC);
 
-    private static final DateTimeFormatter SCREENING_TIME_FORMAT =
-            new DateTimeFormatterBuilder()
-                    .appendPattern("dd.MM.yyyy HH:mm:ss")
-                    .appendFraction(ChronoField.NANO_OF_SECOND, 0, 6, true)
-                    .toFormatter()
-                    .withZone(ZoneOffset.UTC);
-
     @ModelAttribute("screeningTimeFormat")
     public DateTimeFormatter screeningTimeFormat() {
-        return SCREENING_TIME_FORMAT;
+        return ScreeningTimeFormat.UTC;
     }
 
     @ModelAttribute("activeSection")
