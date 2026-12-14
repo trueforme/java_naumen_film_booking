@@ -19,6 +19,29 @@ spring:
         jdbc:
           time_zone: UTC
 
+javamelody:
+  spring-monitoring-enabled: false
+  scheduled-monitoring-enabled: false
+  management-endpoint-monitoring-enabled: false
+  init-parameters:
+    displayed-counters: http,sql
+    sql-transform-pattern: '(?s).+'
+    log: false
+    system-actions-enabled: false
+    csrf-protection-enabled: true
+    update-check-disabled: true
+    rum-enabled: false
+    jmx-expose-enabled: false
+    connections-stack-traces-disabled: true
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: OFF
+    org.hibernate.orm.jdbc.bind: OFF
+    org.hibernate.orm.jdbc.extract: OFF
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF
+
 server:
   tomcat:
     # До 100 × 100 мест плюс operationId и CSRF-токен.

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -24,6 +25,7 @@ import ru.kinobroni.PostgresTestConfiguration;
 import ru.kinobroni.service.AccountBookingService;
 import ru.kinobroni.service.BookingService;
 import ru.kinobroni.service.InputValidationException;
+import ru.kinobroni.service.MovieCatalogService;
 
 import java.net.CookieManager;
 import java.net.URI;
@@ -52,6 +54,7 @@ class BookingTomcatTests {
     @Autowired private PasswordEncoder passwords;
     @Autowired private AccountBookingService account;
     @MockitoSpyBean private BookingService bookings;
+    @MockitoSpyBean private MovieCatalogService catalog;
 
     private HttpClient client;
 
@@ -180,6 +183,133 @@ class BookingTomcatTests {
         } finally {
             jdbc.execute(
                     "drop trigger fail_second_booking_batch on booking_items; drop function fail_second_booking_batch()");
+        }
+    }
+
+    @Test
+    void servesOnlyAggregateMonitoringMetricsToAdmins() throws Exception {
+        String monitoring = "/admin/monitoring";
+        var views =
+                List.of(
+                        "",
+                        "?resource=monitoring.css",
+                        "?action=clear_counter&counter=http",
+                        "?part=sessions",
+                        "?format=html");
+        var alternatives =
+                List.of("/monitoring", "/monitoring?format=prometheus", "/actuator/monitoring");
+        for (String view : views) {
+            var response = get(monitoring + view);
+            assertThat(response.statusCode()).isEqualTo(302);
+            assertThat(response.headers().firstValue("location"))
+                    .hasValueSatisfying(url -> assertThat(url).endsWith("/login"));
+        }
+        assertMonitoringAlternativesAreMissing(alternatives);
+
+        login();
+        var user = client;
+        for (String view : views) {
+            assertThat(get(monitoring + view).statusCode()).isEqualTo(403);
+        }
+        assertMonitoringAlternativesAreMissing(alternatives);
+
+        String admin = UUID.randomUUID().toString();
+        String password = UUID.randomUUID().toString();
+        jdbc.update(
+                "insert into users(login, password_hash, role, registered_at) values (?, ?, 'ADMIN', now())",
+                admin,
+                passwords.encode(password));
+        client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        assertThat(
+                        post(
+                                        "/login",
+                                        "username="
+                                                + admin
+                                                + "&password="
+                                                + password
+                                                + "&_csrf="
+                                                + csrf("/login"))
+                                .statusCode())
+                .isEqualTo(302);
+        assertMonitoringAlternativesAreMissing(alternatives);
+        for (String view : views.subList(1, views.size())) {
+            assertThat(get(monitoring + view).statusCode()).isEqualTo(400);
+        }
+        assertThat(post(monitoring, "").statusCode()).isEqualTo(403);
+        assertThat(get(monitoring + "/").statusCode()).isEqualTo(404);
+
+        var adminClient = client;
+        client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        var guest = client;
+        String failedLoginForm =
+                "username="
+                        + VIEWER
+                        + "&password="
+                        + UUID.randomUUID()
+                        + "&_csrf="
+                        + csrf("/login");
+        client = adminClient;
+        String before = monitoringReport();
+        assertThat(metric(monitoringReport(), "http_hits_count"))
+                .isEqualTo(metric(before, "http_hits_count"));
+
+        client = guest;
+        var failure = post("/login", failedLoginForm);
+        assertThat(failure.statusCode()).isEqualTo(302);
+        assertThat(failure.headers().firstValue("location"))
+                .hasValueSatisfying(url -> assertThat(url).endsWith("/login?error"));
+        client = adminClient;
+        String afterLogin = monitoringReport();
+        assertThat(metric(afterLogin, "http_hits_count"))
+                .isEqualTo(metric(before, "http_hits_count") + 1);
+
+        client = user;
+        assertThat(get("/admin").statusCode()).isEqualTo(403);
+        client = adminClient;
+        String afterDenial = monitoringReport();
+        assertThat(metric(afterDenial, "http_hits_count"))
+                .isEqualTo(metric(afterLogin, "http_hits_count") + 1);
+        assertThat(metric(afterDenial, "http_errors_count"))
+                .isEqualTo(metric(afterLogin, "http_errors_count") + 1);
+
+        assertThat(get("/movies").statusCode()).isEqualTo(200);
+        String afterMovies = monitoringReport();
+        assertThat(metric(afterMovies, "http_hits_count"))
+                .isEqualTo(metric(afterDenial, "http_hits_count") + 1);
+        assertThat(metric(afterMovies, "sql_hits_count"))
+                .isGreaterThan(metric(afterDenial, "sql_hits_count"));
+        assertThat(afterMovies)
+                .contains("javamelody_memory_used_bytes ")
+                .doesNotContain(admin, password);
+
+        String marker = UUID.randomUUID().toString();
+        doThrow(new IllegalStateException(marker)).when(catalog).list(0);
+        var errorResponse = get("/movies");
+        assertThat(errorResponse.statusCode()).isEqualTo(500);
+        assertThat(errorResponse.body()).doesNotContain(marker);
+        String afterFailure = monitoringReport();
+        assertThat(metric(afterFailure, "http_errors_count"))
+                .isEqualTo(metric(afterMovies, "http_errors_count") + 1);
+        assertThat(afterFailure).doesNotContain(marker);
+    }
+
+    private String monitoringReport() throws Exception {
+        var metrics = get("/admin/monitoring");
+        assertThat(metrics.statusCode()).isEqualTo(200);
+        assertThat(metrics.headers().firstValue("content-type"))
+                .hasValueSatisfying(type -> assertThat(type).startsWith("text/plain"));
+        return metrics.body();
+    }
+
+    private long metric(String report, String name) {
+        var matcher = Pattern.compile("(?m)^javamelody_" + name + " (\\d+)$").matcher(report);
+        assertThat(matcher.find()).as(name).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    private void assertMonitoringAlternativesAreMissing(List<String> paths) throws Exception {
+        for (String path : paths) {
+            assertThat(get(path).statusCode()).as(path).isEqualTo(404);
         }
     }
 
