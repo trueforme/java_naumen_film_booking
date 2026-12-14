@@ -24,6 +24,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @EntityGraph(attributePaths = {"user", "screening.movie", "screening.hall"})
     Optional<Booking> findForAdminById(long id);
 
+    boolean existsByScreeningId(long screeningId);
+
     List<Booking> findAllByScreeningIdAndStatus(long screeningId, BookingStatus status);
 
     @EntityGraph(attributePaths = {"screening.movie", "screening.hall"})

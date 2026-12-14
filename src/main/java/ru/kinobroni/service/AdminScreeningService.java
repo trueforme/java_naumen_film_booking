@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import ru.kinobroni.domain.Hall;
@@ -13,6 +14,7 @@ import ru.kinobroni.domain.Screening;
 import ru.kinobroni.domain.ScreeningSeat;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.domain.Seat;
+import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.repository.HallRepository;
 import ru.kinobroni.repository.MovieRepository;
 import ru.kinobroni.repository.ScreeningRepository;
@@ -23,6 +25,7 @@ import ru.kinobroni.service.dto.ScreeningView;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -41,6 +44,7 @@ public class AdminScreeningService {
     private final MovieRepository movies;
     private final HallRepository halls;
     private final SeatRepository seats;
+    private final BookingRepository bookings;
     private final Clock clock;
 
     public AdminScreeningService(
@@ -49,12 +53,14 @@ public class AdminScreeningService {
             MovieRepository movies,
             HallRepository halls,
             SeatRepository seats,
+            BookingRepository bookings,
             Clock clock) {
         this.screenings = screenings;
         this.screeningSeats = screeningSeats;
         this.movies = movies;
         this.halls = halls;
         this.seats = seats;
+        this.bookings = bookings;
         this.clock = clock;
     }
 
@@ -83,9 +89,30 @@ public class AdminScreeningService {
                 movies.findAll(Sort.by("title", "id")).stream()
                         .map(movie -> new Option(movie.getId(), movie.getTitle()))
                         .toList(),
-                halls.findByArchivedFalseOrderByNameAscIdAsc().stream()
-                        .map(hall -> new Option(hall.getId(), hall.getName()))
-                        .toList());
+                availableHalls());
+    }
+
+    public List<Option> availableHalls() {
+        return halls.findByArchivedFalseOrderByNameAscIdAsc().stream()
+                .map(hall -> new Option(hall.getId(), hall.getName()))
+                .toList();
+    }
+
+    public String editBlockReason(ScreeningView screening) {
+        return editBlockReason(screening.id(), screening.status(), screening.startsAt());
+    }
+
+    private String editBlockReason(long id, ScreeningStatus status, Instant startsAt) {
+        if (status != ScreeningStatus.SCHEDULED) {
+            return "Отменённый сеанс нельзя редактировать";
+        }
+        if (!startsAt.isAfter(clock.instant())) {
+            return "Начавшийся сеанс нельзя редактировать";
+        }
+        if (bookings.existsByScreeningId(id)) {
+            return "Сеанс с историей бронирований нельзя редактировать";
+        }
+        return null;
     }
 
     @Transactional
@@ -93,6 +120,92 @@ public class AdminScreeningService {
         if (movieId == null || movieId <= 0) {
             throw new InputValidationException("movieId", "Выберите фильм");
         }
+        validateSchedule(hallId, startsAt, price);
+        Hall hall =
+                halls.findByIdForUpdate(hallId)
+                        .orElseThrow(() -> new HallNotFoundException(hallId));
+        Movie movie =
+                movies.findById(movieId)
+                        .orElseThrow(
+                                () ->
+                                        new InputValidationException(
+                                                "movieId", "Выбранный фильм не найден"));
+        if (hall.isArchived()) {
+            throw new ScreeningConflictException("В архивном зале нельзя создать сеанс");
+        }
+        List<Seat> hallSeats = requireHallSeats(hallId);
+        Instant endsAt = startsAt.plus(movie.getDurationMinutes(), ChronoUnit.MINUTES);
+        validateEnd(endsAt);
+        validateFutureStart(startsAt, clock.instant());
+
+        Screening screening = new Screening();
+        screening.setHall(hall);
+        screening.setMovie(movie);
+        screening.setStartsAt(startsAt);
+        screening.setEndsAt(endsAt);
+        screening.setPrice(price.setScale(2));
+        screening.setStatus(ScreeningStatus.SCHEDULED);
+        saveSchedule(screening);
+        createScreeningSeats(screening, hallSeats);
+        return toView(screening);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ScreeningView update(long id, Long hallId, Instant startsAt, BigDecimal price) {
+        Screening screening =
+                screenings
+                        .findByIdForUpdate(id)
+                        .orElseThrow(() -> new ScreeningNotFoundException(id));
+        validateSchedule(hallId, startsAt, price);
+        Instant oldStart = screening.getStartsAt();
+        String reason = editBlockReason(id, screening.getStatus(), oldStart);
+        if (reason != null) {
+            throw new ScreeningConflictException(reason);
+        }
+
+        boolean movingHall = !screening.getHall().getId().equals(hallId);
+        Hall hall = screening.getHall();
+        List<Seat> hallSeats = List.of();
+        if (movingHall) {
+            hall =
+                    halls.findByIdForUpdate(hallId)
+                            .orElseThrow(
+                                    () ->
+                                            new InputValidationException(
+                                                    "hallId", "Выбранный зал не найден"));
+            if (hall.isArchived()) {
+                throw new ScreeningConflictException("Нельзя перенести сеанс в архивный зал");
+            }
+            hallSeats = requireHallSeats(hallId);
+        }
+        Instant endsAt = screening.getEndsAt();
+        if (!startsAt.equals(oldStart)) {
+            endsAt = startsAt.plus(Duration.between(oldStart, endsAt));
+        }
+        validateEnd(endsAt);
+
+        if (movingHall) {
+            // Составной FK требует удалить старые места до изменения зала сеанса.
+            screeningSeats.deleteForScreening(id);
+            screeningSeats.flush();
+        }
+        Instant now = clock.instant();
+        if (!oldStart.isAfter(now)) {
+            throw new ScreeningConflictException("Начавшийся сеанс нельзя редактировать");
+        }
+        validateFutureStart(startsAt, now);
+        screening.setHall(hall);
+        screening.setStartsAt(startsAt);
+        screening.setEndsAt(endsAt);
+        screening.setPrice(price.setScale(2));
+        saveSchedule(screening);
+        if (movingHall) {
+            createScreeningSeats(screening, hallSeats);
+        }
+        return toView(screening);
+    }
+
+    private static void validateSchedule(Long hallId, Instant startsAt, BigDecimal price) {
         if (hallId == null || hallId <= 0) {
             throw new InputValidationException("hallId", "Выберите зал");
         }
@@ -110,40 +223,30 @@ public class AdminScreeningService {
             throw new InputValidationException(
                     "price", "Цена должна быть от 0 до 9999999999.99 с точностью до копейки");
         }
+    }
 
-        Hall hall =
-                halls.findByIdForUpdate(hallId)
-                        .orElseThrow(() -> new HallNotFoundException(hallId));
-        Movie movie =
-                movies.findById(movieId)
-                        .orElseThrow(
-                                () ->
-                                        new InputValidationException(
-                                                "movieId", "Выбранный фильм не найден"));
-        if (hall.isArchived()) {
-            throw new ScreeningConflictException("В архивном зале нельзя создать сеанс");
-        }
+    private List<Seat> requireHallSeats(long hallId) {
         List<Seat> hallSeats = seats.findAllByHallIdOrderByRowNumberAscSeatNumberAsc(hallId);
         if (hallSeats.isEmpty()) {
             throw new ScreeningConflictException("В зале нет мест");
         }
-        Instant endsAt = startsAt.plus(movie.getDurationMinutes(), ChronoUnit.MINUTES);
+        return hallSeats;
+    }
+
+    private static void validateEnd(Instant endsAt) {
         if (!endsAt.isBefore(MAX_DATE)) {
             throw new InputValidationException(
                     "startsAt", "Время окончания выходит за допустимые пределы");
         }
+    }
 
-        if (!startsAt.isAfter(clock.instant())) {
+    private static void validateFutureStart(Instant startsAt, Instant now) {
+        if (!startsAt.isAfter(now)) {
             throw new InputValidationException("startsAt", "Начало сеанса должно быть в будущем");
         }
+    }
 
-        Screening screening = new Screening();
-        screening.setHall(hall);
-        screening.setMovie(movie);
-        screening.setStartsAt(startsAt);
-        screening.setEndsAt(endsAt);
-        screening.setPrice(price.setScale(2));
-        screening.setStatus(ScreeningStatus.SCHEDULED);
+    private void saveSchedule(Screening screening) {
         try {
             screenings.saveAndFlush(screening);
         } catch (DataIntegrityViolationException error) {
@@ -153,18 +256,20 @@ public class AdminScreeningService {
             }
             throw error;
         }
+    }
+
+    private void createScreeningSeats(Screening screening, List<Seat> hallSeats) {
         screeningSeats.saveAll(
                 hallSeats.stream()
                         .map(
                                 seat -> {
                                     ScreeningSeat screeningSeat = new ScreeningSeat();
-                                    screeningSeat.setHall(hall);
+                                    screeningSeat.setHall(screening.getHall());
                                     screeningSeat.setScreening(screening);
                                     screeningSeat.setSeat(seat);
                                     return screeningSeat;
                                 })
                         .toList());
-        return toView(screening);
     }
 
     private static ScreeningView toView(Screening screening) {

@@ -17,6 +17,9 @@
         <dt class="col-sm-3">Статус</dt><dd class="col-sm-9"
             th:text="${screening.status.name() == 'SCHEDULED'} ? 'Запланирован' : 'Отменён'"></dd>
     </dl>
+    <a th:if="${editBlockReason == null}" class="btn btn-warning mb-3"
+       th:href="@{/admin/screenings/{id}/edit(id=${screening.id})}">Редактировать сеанс</a>
+    <p th:if="${editBlockReason != null}" class="text-body-secondary" th:text="${editBlockReason}"></p>
     <form th:if="${canCancel}" method="post" class="mb-3"
           th:action="@{/admin/screenings/{id}/cancel(id=${screening.id})}">
         <p>При отмене сеанса действующие брони будут отменены, а зрители получат уведомления.</p>

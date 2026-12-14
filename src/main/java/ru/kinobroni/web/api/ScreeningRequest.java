@@ -10,6 +10,10 @@ import java.time.format.DateTimeParseException;
 public record ScreeningRequest(Long movieId, Long hallId, String startsAt, BigDecimal price) {
 
     public Instant startInstant() {
+        return parseStart(startsAt);
+    }
+
+    static Instant parseStart(String startsAt) {
         try {
             return startsAt == null ? null : OffsetDateTime.parse(startsAt).toInstant();
         } catch (DateTimeParseException error) {

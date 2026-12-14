@@ -28,10 +28,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import ru.kinobroni.PostgresTestConfiguration;
 import ru.kinobroni.service.AccountBookingService;
+import ru.kinobroni.service.AdminScreeningService;
 import ru.kinobroni.service.BookingConflictException;
 import ru.kinobroni.service.BookingService;
+import ru.kinobroni.service.HallService;
+import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.ScreeningCancellationService;
+import ru.kinobroni.service.ScreeningConflictException;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,6 +67,8 @@ class BookingIntegrationTests {
     @Autowired private MockMvc mvc;
     @Autowired private PasswordEncoder passwords;
     @Autowired private BookingService bookings;
+    @Autowired private AdminScreeningService screenings;
+    @Autowired private HallService halls;
     @Autowired private AccountBookingService account;
     @Autowired private ScreeningCancellationService cancellation;
     @Autowired private TransactionTemplate transactions;
@@ -366,6 +373,77 @@ class BookingIntegrationTests {
         assertThat(assignment(place)).isNull();
         assertThat(jdbc.queryForObject("select count(*) from notifications", Integer.class))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void bookingCommitsFirstAndWaitingEditCannotReplaceItsSeats() {
+        long target = halls.createHall("Другой зал", List.of(2)).hall().id();
+        long place = show.places().getFirst();
+        var result =
+                race(
+                        () -> create(VIEWER, show, List.of(place), UUID.randomUUID()),
+                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN));
+        assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOf(ScreeningConflictException.class)
+                .hasMessageContaining("историей бронирований");
+        assertThat(result.first()).isPositive();
+        assertThat(assignment(place)).isNotNull();
+        assertThat(screenings.get(show.id()).hallId()).isNotEqualTo(target);
+    }
+
+    @Test
+    void editCommitsFirstAndWaitingBookingRejectsOldSeats() {
+        long target = halls.createHall("Другой зал", List.of(2)).hall().id();
+        var result =
+                race(
+                        () ->
+                                screenings.update(
+                                        show.id(), target, START.plusSeconds(60), BigDecimal.TEN),
+                        () ->
+                                create(
+                                        VIEWER,
+                                        show,
+                                        List.of(show.places().getFirst()),
+                                        UUID.randomUUID()));
+        assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOf(InputValidationException.class)
+                .hasMessageContaining("не принадлежат этому сеансу");
+        assertThat(result.first().hallId()).isEqualTo(target);
+        assertThat(jdbc.queryForObject("select count(*) from bookings", Integer.class)).isZero();
+        long newPlace =
+                jdbc.queryForObject(
+                        "select min(id) from screening_seats where screening_id = ?",
+                        Long.class,
+                        show.id());
+        long booking = create(VIEWER, show, List.of(newPlace), UUID.randomUUID());
+        assertThat(
+                        jdbc.queryForObject(
+                                "select price from booking_items where booking_id = ?",
+                                BigDecimal.class,
+                                booking))
+                .isEqualByComparingTo(BigDecimal.TEN);
+    }
+
+    @Test
+    void adminCancelsFirstAndWaitingEditCannotChangeCancelledScreening() {
+        long target = halls.createHall("Другой зал", List.of(2)).hall().id();
+        var result =
+                race(
+                        () -> {
+                            cancellation.cancel(show.id(), ADMIN);
+                            return null;
+                        },
+                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN));
+        assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOf(ScreeningConflictException.class)
+                .hasMessageContaining("Отменённый сеанс");
+        assertThat(screenings.get(show.id()).hallId()).isNotEqualTo(target);
     }
 
     private void assertClosed(Show screening) throws Exception {

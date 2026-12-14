@@ -24,6 +24,8 @@ import ru.kinobroni.service.dto.ScreeningView;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Map;
 
 @Controller
 @RequestMapping("/admin/screenings")
@@ -61,12 +63,92 @@ public class AdminScreeningController {
     @GetMapping("/{id}")
     public String details(@PathVariable long id, Model model) {
         ScreeningView screening = adminScreeningService.get(id);
+        return detailsView(screening, adminScreeningService.editBlockReason(screening), model);
+    }
+
+    private String detailsView(ScreeningView screening, String reason, Model model) {
         model.addAttribute("screening", screening);
         model.addAttribute(
                 "canCancel",
                 screening.status() == ScreeningStatus.SCHEDULED
                         && screening.startsAt().isAfter(clock.instant()));
+        model.addAttribute("editBlockReason", reason);
         return "admin/screenings/details";
+    }
+
+    @GetMapping("/{id}/edit")
+    public String edit(@PathVariable long id, Model model, HttpServletResponse response) {
+        ScreeningView screening = adminScreeningService.get(id);
+        String reason = adminScreeningService.editBlockReason(screening);
+        if (reason != null) {
+            response.setStatus(409);
+            return detailsView(screening, reason, model);
+        }
+        model.addAttribute(
+                "editForm",
+                new ScreeningEditForm(
+                        screening.hallId(),
+                        screening.startsAt().atOffset(ZoneOffset.UTC).toLocalDateTime(),
+                        screening.price()));
+        return editView(screening, model);
+    }
+
+    @PostMapping("/{id}")
+    public String update(
+            @PathVariable long id,
+            @ModelAttribute("editForm") ScreeningEditForm form,
+            BindingResult errors,
+            Model model,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        if (errors.hasErrors()) {
+            for (var entry :
+                    Map.of(
+                                    "hallId", "Выберите зал",
+                                    "startsAt", "Укажите корректные дату и время",
+                                    "price", "Укажите корректную цену")
+                            .entrySet()) {
+                if (errors.hasFieldErrors(entry.getKey())) {
+                    model.addAttribute(entry.getKey() + "BindingError", entry.getValue());
+                }
+            }
+            response.setStatus(400);
+            return editView(adminScreeningService.get(id), model);
+        }
+        try {
+            adminScreeningService.update(
+                    id,
+                    form.hallId(),
+                    form.startsAt() == null ? null : form.startsAt().toInstant(ZoneOffset.UTC),
+                    form.price());
+            redirect.addFlashAttribute("successMessage", "Изменения сеанса сохранены");
+            return "redirect:/admin/screenings/" + id;
+        } catch (InputValidationException error) {
+            errors.rejectValue(error.getField(), "screening.invalid", error.getMessage());
+            response.setStatus(400);
+        } catch (ScreeningConflictException error) {
+            ScreeningView screening = adminScreeningService.get(id);
+            String reason = adminScreeningService.editBlockReason(screening);
+            response.setStatus(409);
+            if (reason != null) {
+                return detailsView(screening, reason, model);
+            }
+            errors.reject("screening.conflict", error.getMessage());
+            return editView(screening, model);
+        }
+        return editView(adminScreeningService.get(id), model);
+    }
+
+    private String editView(ScreeningView screening, Model model) {
+        model.addAttribute("screening", screening);
+        var halls = new ArrayList<>(adminScreeningService.availableHalls());
+        if (halls.stream().noneMatch(hall -> hall.id() == screening.hallId())) {
+            halls.addFirst(
+                    new AdminScreeningService.Option(
+                            screening.hallId(), screening.hallName() + " (текущий зал)"));
+        }
+        model.addAttribute("halls", halls);
+        return "admin/screenings/edit";
     }
 
     @GetMapping("/new")
