@@ -21,6 +21,7 @@ import ru.kinobroni.repository.MovieRepository;
 import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.SeatRepository;
+import ru.kinobroni.service.dto.ScreeningStatusView;
 import ru.kinobroni.service.dto.ScreeningView;
 
 import java.math.BigDecimal;
@@ -100,7 +101,12 @@ public class AdminScreeningService {
     }
 
     public String editBlockReason(ScreeningView screening) {
-        return editBlockReason(screening.id(), screening.status(), screening.startsAt());
+        ScreeningStatus status =
+                switch (screening.status()) {
+                    case SCHEDULED -> ScreeningStatus.SCHEDULED;
+                    case CANCELLED -> ScreeningStatus.CANCELLED;
+                };
+        return editBlockReason(screening.id(), status, screening.startsAt());
     }
 
     private String editBlockReason(long id, ScreeningStatus status, Instant startsAt) {
@@ -342,7 +348,10 @@ public class AdminScreeningService {
                 screening.getStartsAt(),
                 screening.getEndsAt(),
                 screening.getPrice(),
-                screening.getStatus(),
+                switch (screening.getStatus()) {
+                    case SCHEDULED -> ScreeningStatusView.SCHEDULED;
+                    case CANCELLED -> ScreeningStatusView.CANCELLED;
+                },
                 screening.getVersion());
     }
 
