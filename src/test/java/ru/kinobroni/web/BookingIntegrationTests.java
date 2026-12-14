@@ -388,7 +388,9 @@ class BookingIntegrationTests {
         var result =
                 race(
                         () -> create(VIEWER, show, List.of(place), UUID.randomUUID()),
-                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN, 0L));
+                        () ->
+                                screenings.update(
+                                        show.id(), target, START, BigDecimal.TEN, 0L, ADMIN));
         assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .cause()
@@ -410,7 +412,8 @@ class BookingIntegrationTests {
                                         target,
                                         START.plusSeconds(60),
                                         BigDecimal.TEN,
-                                        0L),
+                                        0L,
+                                        ADMIN),
                         () ->
                                 create(
                                         VIEWER,
@@ -460,7 +463,9 @@ class BookingIntegrationTests {
                             cancellation.cancel(show.id(), ADMIN);
                             return null;
                         },
-                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN, 0L));
+                        () ->
+                                screenings.update(
+                                        show.id(), target, START, BigDecimal.TEN, 0L, ADMIN));
         assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .cause()
@@ -473,7 +478,7 @@ class BookingIntegrationTests {
     void staleBookingFormShowsNewTermsAndRequiresExplicitConfirmation() throws Exception {
         long hall = screenings.get(show.id()).hallId();
         long place = show.places().getFirst();
-        var original = screenings.update(show.id(), hall, START, new BigDecimal("300"), 0L);
+        var original = screenings.update(show.id(), hall, START, new BigDecimal("300"), 0L, ADMIN);
         mvc.perform(get(show.path()).with(user(VIEWER)))
                 .andExpect(content().string(containsString("12:00:00")))
                 .andExpect(
@@ -489,7 +494,8 @@ class BookingIntegrationTests {
                         hall,
                         START.plusSeconds(3 * 3600),
                         new BigDecimal("600"),
-                        original.version());
+                        original.version(),
+                        ADMIN);
         var key = UUID.randomUUID();
         mvc.perform(
                         post(show.path())
@@ -565,7 +571,8 @@ class BookingIntegrationTests {
                                         original.hallId(),
                                         slot,
                                         BigDecimal.ONE,
-                                        original.version()),
+                                        original.version(),
+                                        ADMIN),
                         () -> {
                             jdbc.execute("select pg_stat_clear_snapshot()");
                             var blocked =
@@ -629,7 +636,8 @@ class BookingIntegrationTests {
                                             target,
                                             newStart,
                                             BigDecimal.TEN,
-                                            original.version()),
+                                            original.version(),
+                                            ADMIN),
                             () -> now.set(oldStartBecomesDue ? START : newStart));
             assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)

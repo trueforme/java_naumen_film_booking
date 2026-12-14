@@ -18,12 +18,14 @@ import ru.kinobroni.domain.Movie;
 import ru.kinobroni.domain.Screening;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.domain.Seat;
+import ru.kinobroni.repository.AuditEventRepository;
 import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.repository.HallRepository;
 import ru.kinobroni.repository.MovieRepository;
 import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.SeatRepository;
+import ru.kinobroni.repository.UserRepository;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -50,6 +52,8 @@ class AdminScreeningServiceTests {
                         halls,
                         seats,
                         mock(BookingRepository.class),
+                        mock(UserRepository.class),
+                        mock(AuditEventRepository.class),
                         clock);
         Instant startsAt = Instant.parse("2099-01-01T10:00:00Z");
         var now = new AtomicReference<>(startsAt.minusSeconds(1));
@@ -89,6 +93,8 @@ class AdminScreeningServiceTests {
                         halls,
                         seats,
                         mock(BookingRepository.class),
+                        mock(UserRepository.class),
+                        mock(AuditEventRepository.class),
                         clock);
         Instant due = Instant.parse("2099-01-01T10:00:00Z");
         Instant oldStart = oldStartBecomesDue ? due : due.plusSeconds(60);
@@ -113,7 +119,7 @@ class AdminScreeningServiceTests {
         when(seats.findAllByHallIdOrderByRowNumberAscSeatNumberAsc(2L))
                 .thenReturn(List.of(new Seat()));
 
-        assertThatThrownBy(() -> service.update(1L, 2L, newStart, BigDecimal.TEN, 0L))
+        assertThatThrownBy(() -> service.update(1L, 2L, newStart, BigDecimal.TEN, 0L, "admin"))
                 .isInstanceOf(
                         oldStartBecomesDue
                                 ? ScreeningConflictException.class

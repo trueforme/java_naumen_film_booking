@@ -10,6 +10,7 @@
     <a class="nav-link" th:classappend="${active == 'bookings'} ? 'active'"
        th:href="@{/admin/bookings}">Все бронирования</a>
     <a class="nav-link" th:classappend="${active == 'audit'} ? 'active'"
+       th:attr="aria-current=${active == 'audit' ? 'page' : null}"
        th:href="@{/admin/audit}">Журнал действий</a>
 </nav>
 </body>

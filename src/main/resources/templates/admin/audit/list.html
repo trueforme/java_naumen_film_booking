@@ -6,11 +6,10 @@
 <main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
     <nav th:replace="~{fragments/admin-navigation :: navigation('audit')}"></nav>
     <h1 class="h2">Журнал действий</h1>
-    <div th:if="${page.empty}" class="empty-state border rounded p-4">
-        <p th:text="${page.totalElements == 0 ? 'Действий пока нет' : 'На этой странице действий нет.'}"></p>
-        <a th:if="${page.number > 0}" th:href="@{/admin/audit(page=0)}">К первой странице</a>
+    <div th:if="${journal.rows.isEmpty()}" class="empty-state border rounded p-4">
+        <p th:text="${continuation ? 'Более старых действий нет.' : 'Действий пока нет'}"></p>
     </div>
-    <div th:unless="${page.empty}" class="table-responsive">
+    <div th:unless="${journal.rows.isEmpty()}" class="table-responsive">
         <table class="table table-striped align-middle">
             <thead><tr>
                 <th scope="col">Время (UTC)</th>
@@ -19,22 +18,24 @@
                 <th scope="col">Тип объекта</th>
                 <th scope="col">ID объекта</th>
             </tr></thead>
-            <tbody><tr th:each="event : ${page.content}">
+            <tbody><tr th:each="event : ${journal.rows}">
                 <td class="text-nowrap" th:text="${screeningTimeFormat.format(event.createdAt)}"></td>
                 <td th:text="${event.actorLogin ?: 'Система'}"></td>
-                <td th:text="${event.action == 'SCREENING_CANCELLED' ? 'Сеанс отменён' : event.action}"></td>
+                <td th:switch="${event.action}">
+                    <span th:case="'SCREENING_CANCELLED'">Сеанс отменён</span>
+                    <span th:case="'SCREENING_UPDATED'">Сеанс изменён</span>
+                    <span th:case="*" th:text="${event.action}"></span>
+                </td>
                 <td th:text="${event.entityType}"></td>
                 <td th:text="${event.entityId ?: '—'}"></td>
             </tr></tbody>
         </table>
     </div>
-    <nav th:unless="${page.empty}" class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+    <nav th:if="${continuation or journal.next != null}" class="d-flex flex-wrap gap-3"
          aria-label="Страницы журнала действий">
-        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
-           th:href="@{/admin/audit(page=${page.number - 1})}">Назад</a>
-        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
-        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
-           th:href="@{/admin/audit(page=${page.number + 1})}">Далее</a>
+        <a th:if="${continuation}" class="btn btn-outline-secondary" th:href="@{/admin/audit}">К началу журнала</a>
+        <a th:if="${journal.next != null}" class="btn btn-outline-secondary"
+           th:href="@{/admin/audit(beforeTime=${journal.next.createdAt.toString()},beforeId=${journal.next.id})}">Более старые</a>
     </nav>
 </main>
 </body>

@@ -5,22 +5,27 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import ru.kinobroni.domain.AuditEvent;
 import ru.kinobroni.domain.Hall;
 import ru.kinobroni.domain.Movie;
+import ru.kinobroni.domain.Role;
 import ru.kinobroni.domain.Screening;
 import ru.kinobroni.domain.ScreeningSeat;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.domain.Seat;
+import ru.kinobroni.repository.AuditEventRepository;
 import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.repository.HallRepository;
 import ru.kinobroni.repository.MovieRepository;
 import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.SeatRepository;
+import ru.kinobroni.repository.UserRepository;
 import ru.kinobroni.service.dto.ScreeningView;
 
 import java.math.BigDecimal;
@@ -30,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -46,6 +52,8 @@ public class AdminScreeningService {
     private final HallRepository halls;
     private final SeatRepository seats;
     private final BookingRepository bookings;
+    private final UserRepository users;
+    private final AuditEventRepository auditEvents;
     private final Clock clock;
 
     public AdminScreeningService(
@@ -55,6 +63,8 @@ public class AdminScreeningService {
             HallRepository halls,
             SeatRepository seats,
             BookingRepository bookings,
+            UserRepository users,
+            AuditEventRepository auditEvents,
             Clock clock) {
         this.screenings = screenings;
         this.screeningSeats = screeningSeats;
@@ -62,6 +72,8 @@ public class AdminScreeningService {
         this.halls = halls;
         this.seats = seats;
         this.bookings = bookings;
+        this.users = users;
+        this.auditEvents = auditEvents;
         this.clock = clock;
     }
 
@@ -162,16 +174,26 @@ public class AdminScreeningService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ScreeningView update(
-            long id, Long hallId, Instant startsAt, BigDecimal price, Long expectedVersion) {
+            long id,
+            Long hallId,
+            Instant startsAt,
+            BigDecimal price,
+            Long expectedVersion,
+            String actorLogin) {
         try {
-            return updateSchedule(id, hallId, startsAt, price, expectedVersion);
+            return updateSchedule(id, hallId, startsAt, price, expectedVersion, actorLogin);
         } catch (RuntimeException error) {
             throw scheduleWriteError(error);
         }
     }
 
     private ScreeningView updateSchedule(
-            long id, Long hallId, Instant startsAt, BigDecimal price, Long expectedVersion) {
+            long id,
+            Long hallId,
+            Instant startsAt,
+            BigDecimal price,
+            Long expectedVersion,
+            String actorLogin) {
         Screening screening =
                 screenings
                         .findByIdForUpdate(id)
@@ -194,6 +216,7 @@ public class AdminScreeningService {
 
         long sourceHallId = screening.getHall().getId();
         boolean movingHall = sourceHallId != hallId;
+        boolean movingTime = !startsAt.equals(oldStart);
         Hall hall = screening.getHall();
         List<Seat> hallSeats = List.of();
         if (movingHall) {
@@ -209,11 +232,11 @@ public class AdminScreeningService {
                 throw new ScreeningConflictException("Нельзя перенести сеанс в архивный зал");
             }
             hallSeats = requireHallSeats(hallId);
-        } else if (!startsAt.equals(oldStart)) {
+        } else if (movingTime) {
             hall = lockHallForEdit(hallId);
         }
         Instant endsAt = screening.getEndsAt();
-        if (!startsAt.equals(oldStart)) {
+        if (movingTime) {
             endsAt = startsAt.plus(Duration.between(oldStart, endsAt));
         }
         validateEnd(endsAt);
@@ -224,6 +247,9 @@ public class AdminScreeningService {
             screeningSeats.flush();
         }
         validateEditTimes(oldStart, startsAt);
+        if (!movingHall && !movingTime && price.compareTo(screening.getPrice()) == 0) {
+            return toView(screening);
+        }
         screening.setHall(hall);
         screening.setStartsAt(startsAt);
         screening.setEndsAt(endsAt);
@@ -233,8 +259,27 @@ public class AdminScreeningService {
             createScreeningSeats(screening, hallSeats);
             screeningSeats.flush();
         }
-        validateEditTimes(oldStart, startsAt);
+        Instant updatedAt = validateEditTimes(oldStart, startsAt);
+        recordUpdate(id, actorLogin, updatedAt);
         return toView(screening);
+    }
+
+    private void recordUpdate(long screeningId, String actorLogin, Instant updatedAt) {
+        var actor =
+                users.findByLogin(actorLogin)
+                        .filter(user -> user.getRole() == Role.ADMIN)
+                        .orElseThrow(
+                                () ->
+                                        new AccessDeniedException(
+                                                "Недостаточно прав для редактирования сеанса"));
+        AuditEvent event = new AuditEvent();
+        event.setActor(actor);
+        event.setAction("SCREENING_UPDATED");
+        event.setEntityType("SCREENING");
+        event.setEntityId(screeningId);
+        event.setCreatedAt(updatedAt);
+        event.setDetails(Map.of());
+        auditEvents.save(event);
     }
 
     private static void validateSchedule(Long hallId, Instant startsAt, BigDecimal price) {
@@ -284,12 +329,13 @@ public class AdminScreeningService {
                         () -> new InputValidationException("hallId", "Выбранный зал не найден"));
     }
 
-    private void validateEditTimes(Instant oldStart, Instant newStart) {
+    private Instant validateEditTimes(Instant oldStart, Instant newStart) {
         Instant now = clock.instant();
         if (!oldStart.isAfter(now)) {
             throw new ScreeningConflictException("Начавшийся сеанс нельзя редактировать");
         }
         validateFutureStart(newStart, now);
+        return now;
     }
 
     private static RuntimeException scheduleWriteError(RuntimeException error) {
