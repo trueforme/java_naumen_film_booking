@@ -90,7 +90,7 @@ class MonitoringConfiguration {
         @Override
         public void init(FilterConfig config) throws ServletException {
             var context = config.getServletContext();
-            // MockMvc initializes registered filters too; JavaMelody has JVM-wide state.
+            // Не инициализируем общее для JVM состояние JavaMelody в MockMvc.
             if (!(context instanceof ApplicationContextFacade)) {
                 return;
             }
@@ -205,7 +205,7 @@ class MonitoringConfiguration {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return;
             }
-            // The built-in HTML report includes raw JVM arguments and diagnostic data.
+            // HTML-отчёт раскрывает аргументы JVM и диагностические данные.
             super.doFilter(
                     new HttpServletRequestWrapper(request) {
                         @Override
@@ -226,7 +226,7 @@ class MonitoringConfiguration {
                 return;
             }
 
-            // JavaMelody persists thrown exceptions even when its error counter is hidden.
+            // JavaMelody сохраняет исключения, даже если счётчик ошибок скрыт.
             var outcome = new AggregateResponse((HttpServletResponse) response);
             super.doFilter(
                     new HttpServletRequestWrapper(httpRequest) {
@@ -290,9 +290,7 @@ class MonitoringConfiguration {
         }
 
         @Override
-        public void flushStream() {
-            // Let the servlet container commit or handle the original exception as usual.
-        }
+        public void flushStream() {}
 
         private void rethrow() throws IOException, ServletException {
             switch (failure) {

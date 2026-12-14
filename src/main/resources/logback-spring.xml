@@ -5,7 +5,7 @@
 
     <appender name="TOMCAT_CONTEXT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{ISO8601} %-5level [%thread] %logger{60} : Событие servlet-контекста Tomcat; детали не выводятся%n%nopex</pattern>
+            <pattern>%d{ISO8601} %-5level [%thread] %logger{60}%n%nopex</pattern>
             <charset>UTF-8</charset>
         </encoder>
     </appender>
