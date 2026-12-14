@@ -183,6 +183,77 @@ class BookingTomcatTests {
         }
     }
 
+    @Test
+    void servesOnlyAggregateMonitoringMetricsToAdmins() throws Exception {
+        String monitoring = "/admin/monitoring";
+        var views =
+                List.of(
+                        "",
+                        "?resource=monitoring.css",
+                        "?action=clear_counter&counter=http",
+                        "?part=sessions",
+                        "?format=html");
+        var alternatives =
+                List.of("/monitoring", "/monitoring?format=prometheus", "/actuator/monitoring");
+        for (String view : views) {
+            var response = get(monitoring + view);
+            assertThat(response.statusCode()).isEqualTo(302);
+            assertThat(response.headers().firstValue("location"))
+                    .hasValueSatisfying(url -> assertThat(url).endsWith("/login"));
+        }
+        assertMonitoringAlternativesAreMissing(alternatives);
+
+        login();
+        for (String view : views) {
+            assertThat(get(monitoring + view).statusCode()).isEqualTo(403);
+        }
+        assertMonitoringAlternativesAreMissing(alternatives);
+
+        String admin = UUID.randomUUID().toString();
+        String password = UUID.randomUUID().toString();
+        jdbc.update(
+                "insert into users(login, password_hash, role, registered_at) values (?, ?, 'ADMIN', now())",
+                admin,
+                passwords.encode(password));
+        client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        assertThat(
+                        post(
+                                        "/login",
+                                        "username="
+                                                + admin
+                                                + "&password="
+                                                + password
+                                                + "&_csrf="
+                                                + csrf("/login"))
+                                .statusCode())
+                .isEqualTo(302);
+        assertMonitoringAlternativesAreMissing(alternatives);
+        for (String view : views.subList(1, views.size())) {
+            assertThat(get(monitoring + view).statusCode()).isEqualTo(400);
+        }
+        assertThat(post(monitoring, "").statusCode()).isEqualTo(403);
+        assertThat(get(monitoring + "/").statusCode()).isEqualTo(404);
+
+        String marker = UUID.randomUUID().toString();
+        assertThat(get("/?probe=" + marker).statusCode()).isEqualTo(200);
+        assertThat(get("/movies").statusCode()).isEqualTo(200);
+        var metrics = get(monitoring);
+        assertThat(metrics.statusCode()).isEqualTo(200);
+        assertThat(metrics.headers().firstValue("content-type"))
+                .hasValueSatisfying(type -> assertThat(type).startsWith("text/plain"));
+        assertThat(metrics.body())
+                .contains("javamelody_memory_used_bytes ")
+                .containsPattern("(?m)^javamelody_http_hits_count [1-9]\\d*$")
+                .containsPattern("(?m)^javamelody_sql_hits_count [1-9]\\d*$")
+                .doesNotContain(marker, admin, password);
+    }
+
+    private void assertMonitoringAlternativesAreMissing(List<String> paths) throws Exception {
+        for (String path : paths) {
+            assertThat(get(path).statusCode()).as(path).isEqualTo(404);
+        }
+    }
+
     private void prepareWriteCounter() {
         jdbc.execute(
                 """
