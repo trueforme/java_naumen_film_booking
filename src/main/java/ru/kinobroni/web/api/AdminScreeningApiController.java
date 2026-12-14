@@ -52,13 +52,15 @@ public class AdminScreeningApiController {
     }
 
     @PutMapping("/{id}")
-    public ScreeningView update(@PathVariable long id, @RequestBody EditRequest request) {
+    public ScreeningView update(
+            @PathVariable long id, @RequestBody EditRequest request, Principal principal) {
         return adminScreeningService.update(
                 id,
                 request.hallId(),
                 ScreeningRequest.parseStart(request.startsAt()),
                 request.price(),
-                request.expectedVersion());
+                request.expectedVersion(),
+                principal.getName());
     }
 
     public record EditRequest(

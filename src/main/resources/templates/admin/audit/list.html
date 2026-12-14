@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Журнал действий — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('audit')}"></nav>
+    <h1 class="h2">Журнал действий</h1>
+    <div th:if="${journal.rows.isEmpty()}" class="empty-state border rounded p-4">
+        <p th:text="${continuation ? 'Более старых действий нет.' : 'Действий пока нет'}"></p>
+    </div>
+    <div th:unless="${journal.rows.isEmpty()}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr>
+                <th scope="col">Время (UTC)</th>
+                <th scope="col">Кто выполнил</th>
+                <th scope="col">Действие</th>
+                <th scope="col">Тип объекта</th>
+                <th scope="col">ID объекта</th>
+            </tr></thead>
+            <tbody><tr th:each="event : ${journal.rows}">
+                <td class="text-nowrap" th:text="${screeningTimeFormat.format(event.createdAt)}"></td>
+                <td th:text="${event.actorLogin ?: 'Система'}"></td>
+                <td th:switch="${event.action}">
+                    <span th:case="'SCREENING_CANCELLED'">Сеанс отменён</span>
+                    <span th:case="'SCREENING_UPDATED'">Сеанс изменён</span>
+                    <span th:case="*" th:text="${event.action}"></span>
+                </td>
+                <td th:text="${event.entityType}"></td>
+                <td th:text="${event.entityId ?: '—'}"></td>
+            </tr></tbody>
+        </table>
+    </div>
+    <nav th:if="${continuation or journal.next != null}" class="d-flex flex-wrap gap-3"
+         aria-label="Страницы журнала действий">
+        <a th:if="${continuation}" class="btn btn-outline-secondary" th:href="@{/admin/audit}">К началу журнала</a>
+        <a th:if="${journal.next != null}" class="btn btn-outline-secondary"
+           th:href="@{/admin/audit(beforeTime=${journal.next.createdAt.toString()},beforeId=${journal.next.id})}">Более старые</a>
+    </nav>
+</main>
+</body>
+</html>

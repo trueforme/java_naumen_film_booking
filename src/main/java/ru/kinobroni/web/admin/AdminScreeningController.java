@@ -104,6 +104,7 @@ public class AdminScreeningController {
             @PathVariable long id,
             @ModelAttribute("editForm") ScreeningEditForm form,
             BindingResult errors,
+            Principal principal,
             Model model,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -126,7 +127,8 @@ public class AdminScreeningController {
                     form.hallId(),
                     parseUtcStart(form.startsAt()),
                     form.price(),
-                    form.expectedVersion());
+                    form.expectedVersion(),
+                    principal.getName());
             redirect.addFlashAttribute("successMessage", "Изменения сеанса сохранены");
             return "redirect:/admin/screenings/" + id;
         } catch (InputValidationException error) {
