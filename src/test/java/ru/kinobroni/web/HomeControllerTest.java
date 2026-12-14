@@ -24,6 +24,10 @@ class HomeControllerTest {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("index"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "<main id=\"main-content\" class=\"container flex-grow-1 pb-5\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("<footer"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("КиноБрони")));
     }
 }
