@@ -9,6 +9,8 @@
        th:href="@{/admin/screenings}">Сеансы</a>
     <a class="nav-link" th:classappend="${active == 'bookings'} ? 'active'"
        th:href="@{/admin/bookings}">Все бронирования</a>
+    <a class="nav-link" th:classappend="${active == 'audit'} ? 'active'"
+       th:href="@{/admin/audit}">Журнал действий</a>
 </nav>
 </body>
 </html>
