@@ -47,7 +47,8 @@ public class MovieCatalogService {
         if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new InputValidationException("Недопустимый номер страницы");
         }
-        return movies.findAllByPublishedTrueOrderByTitleAscIdAsc(PageRequest.of(page, PAGE_SIZE));
+        return movies.findAllByPublishedTrueOrderByTitleAscIdAsc(PageRequest.of(page, PAGE_SIZE))
+                .map(MovieCatalogService::summarize);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

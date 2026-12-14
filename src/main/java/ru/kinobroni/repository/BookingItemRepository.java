@@ -48,15 +48,16 @@ public interface BookingItemRepository extends JpaRepository<BookingItem, Long> 
             select i.booking.id as bookingId, count(i) as seatCount, sum(i.price) as totalPrice
             from BookingItem i where i.booking.id in :bookingIds group by i.booking.id
             """)
-    List<BookingTotals> findTotals(@Param("bookingIds") Collection<Long> bookingIds);
+    List<BookingTotalsRepository> findTotals(@Param("bookingIds") Collection<Long> bookingIds);
 
-    interface BookingTotals {
+    interface BookingTotalsRepository {
         long getBookingId();
 
         long getSeatCount();
 
         BigDecimal getTotalPrice();
     }
+
     @Query(
             """
             select item from BookingItem item

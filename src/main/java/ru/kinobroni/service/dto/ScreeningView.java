@@ -12,5 +12,5 @@ public record ScreeningView(
         Instant startsAt,
         Instant endsAt,
         BigDecimal price,
-        ScreeningStatus status,
+        ScreeningStatusView status,
         long version) {}

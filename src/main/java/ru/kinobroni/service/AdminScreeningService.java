@@ -101,7 +101,12 @@ public class AdminScreeningService {
     }
 
     public String editBlockReason(ScreeningView screening) {
-        return editBlockReason(screening.id(), screening.status(), screening.startsAt());
+        ScreeningStatus status =
+                switch (screening.status()) {
+                    case SCHEDULED -> ScreeningStatus.SCHEDULED;
+                    case CANCELLED -> ScreeningStatus.CANCELLED;
+                };
+        return editBlockReason(screening.id(), status, screening.startsAt());
     }
 
     private String editBlockReason(long id, ScreeningStatus status, Instant startsAt) {
@@ -343,11 +348,11 @@ public class AdminScreeningService {
                 screening.getStartsAt(),
                 screening.getEndsAt(),
                 screening.getPrice(),
-                screening.getVersion());
                 switch (screening.getStatus()) {
                     case SCHEDULED -> ScreeningStatusView.SCHEDULED;
                     case CANCELLED -> ScreeningStatusView.CANCELLED;
-                });
+                },
+                screening.getVersion());
     }
 
     public record Option(long id, String label) {}
