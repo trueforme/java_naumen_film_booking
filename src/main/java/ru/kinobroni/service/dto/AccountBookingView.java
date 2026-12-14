@@ -18,4 +18,15 @@ public record AccountBookingView(
         BigDecimal totalPrice) {
 
     public record Place(int row, int number, BigDecimal price) {}
+
+    public record Summary(
+            long id,
+            UUID number,
+            String movieTitle,
+            String hallName,
+            Instant startsAt,
+            boolean cancelled,
+            String cancellationReason,
+            long seatCount,
+            BigDecimal totalPrice) {}
 }

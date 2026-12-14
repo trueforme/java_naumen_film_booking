@@ -10,7 +10,6 @@ import ru.kinobroni.service.BookingNotFoundException;
 import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.ScreeningNotFoundException;
 
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
@@ -18,12 +17,9 @@ import java.util.Map;
         assignableTypes = {ScreeningSeatsController.class, AccountBookingController.class})
 public class BookingPageAdvice {
 
-    private static final DateTimeFormatter DATE_TIME_FORMAT =
-            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneOffset.UTC);
-
     @ModelAttribute("dateTimeFormat")
     public DateTimeFormatter dateTimeFormat() {
-        return DATE_TIME_FORMAT;
+        return ScreeningTimeFormat.UTC;
     }
 
     @ExceptionHandler({BookingNotFoundException.class, ScreeningNotFoundException.class})

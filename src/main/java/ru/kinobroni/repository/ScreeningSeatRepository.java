@@ -20,7 +20,26 @@ public interface ScreeningSeatRepository extends JpaRepository<ScreeningSeat, Lo
             """)
     List<ScreeningSeat> findLayout(@Param("screeningId") long screeningId);
 
-    List<ScreeningSeat> findAllByScreeningIdAndIdIn(long screeningId, Collection<Long> ids);
+    long countByScreeningIdAndIdIn(long screeningId, Collection<Long> ids);
+
+    boolean existsByScreeningIdAndIdInAndCurrentBookingItemIsNotNull(
+            long screeningId, Collection<Long> ids);
+
+    @Modifying
+    @Query(
+            value =
+                    """
+            update screening_seats ss set current_booking_item_id = i.id
+            from booking_items i
+            where i.booking_id = :bookingId and i.screening_id = :screeningId
+                and ss.id = i.screening_seat_id and ss.id in (:seatIds)
+                and ss.screening_id = :screeningId and ss.current_booking_item_id is null
+            """,
+            nativeQuery = true)
+    int assignBookingItems(
+            @Param("screeningId") long screeningId,
+            @Param("bookingId") long bookingId,
+            @Param("seatIds") Collection<Long> seatIds);
 
     @Modifying(flushAutomatically = true)
     @Query(

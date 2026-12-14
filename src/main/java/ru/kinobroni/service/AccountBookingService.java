@@ -1,6 +1,7 @@
 package ru.kinobroni.service;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -11,17 +12,18 @@ import ru.kinobroni.domain.Booking;
 import ru.kinobroni.domain.BookingStatus;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.repository.BookingItemRepository;
+import ru.kinobroni.repository.BookingItemRepository.BookingTotals;
 import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.service.dto.AccountBookingView;
 import ru.kinobroni.service.dto.AccountBookingView.Place;
+import ru.kinobroni.service.dto.AccountBookingView.Summary;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -40,37 +42,53 @@ public class AccountBookingService {
         this.clock = clock;
     }
 
-    public Page<AccountBookingView> list(String login, int page) {
+    public Page<Summary> list(String login, int page) {
         if (page < 0 || (long) page * PAGE_SIZE > Integer.MAX_VALUE) {
             throw new InputValidationException("Недопустимый номер страницы.");
         }
         var request =
                 PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var result = bookings.findAllByUserLogin(login, request);
-        var places = loadPlaces(result.stream().map(Booking::getId).toList());
-        Instant now = clock.instant();
+        if (result.isEmpty()) {
+            return new PageImpl<>(List.of(), request, result.getTotalElements());
+        }
+        var totals =
+                items.findTotals(result.stream().map(Booking::getId).toList()).stream()
+                        .collect(
+                                Collectors.toMap(BookingTotals::getBookingId, Function.identity()));
         return result.map(
-                booking -> toView(booking, places.getOrDefault(booking.getId(), List.of()), now));
+                booking -> {
+                    var screening = booking.getScreening();
+                    var total = totals.get(booking.getId());
+                    return new Summary(
+                            booking.getId(),
+                            booking.getNumber(),
+                            screening.getMovie().getTitle(),
+                            screening.getHall().getName(),
+                            screening.getStartsAt(),
+                            booking.getStatus() == BookingStatus.CANCELLED,
+                            booking.getCancellationReason(),
+                            total == null ? 0 : total.getSeatCount(),
+                            total == null ? BigDecimal.ZERO : total.getTotalPrice());
+                });
     }
 
     public AccountBookingView get(String login, long id) {
         Booking booking =
                 bookings.findByIdAndUserLogin(id, login)
                         .orElseThrow(() -> new BookingNotFoundException(id));
-        return toView(
-                booking, loadPlaces(List.of(id)).getOrDefault(id, List.of()), clock.instant());
-    }
-
-    private Map<Long, List<Place>> loadPlaces(List<Long> ids) {
-        Map<Long, List<Place>> places = new HashMap<>();
-        if (!ids.isEmpty()) {
-            for (var item : items.findAllForBookings(ids)) {
-                var seat = item.getScreeningSeat().getSeat();
-                places.computeIfAbsent(item.getBooking().getId(), id -> new ArrayList<>())
-                        .add(new Place(seat.getRowNumber(), seat.getSeatNumber(), item.getPrice()));
-            }
-        }
-        return places;
+        List<Place> places =
+                items.findAllForBookings(List.of(id)).stream()
+                        .map(
+                                item -> {
+                                    var seat = item.getScreeningSeat().getSeat();
+                                    return new Place(
+                                            seat.getRowNumber(),
+                                            seat.getSeatNumber(),
+                                            item.getPrice());
+                                })
+                        .toList();
+        return toView(booking, places, clock.instant());
     }
 
     private AccountBookingView toView(Booking booking, List<Place> places, Instant now) {

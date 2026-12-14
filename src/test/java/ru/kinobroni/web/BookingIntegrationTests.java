@@ -43,6 +43,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 @SpringBootTest
@@ -232,6 +234,25 @@ class BookingIntegrationTests {
     }
 
     @Test
+    void showsPreciseStartTimeInUtcOnLayoutAndInBookingHistory() throws Exception {
+        Instant preciseStart = Instant.parse("2030-01-01T12:00:17.123456Z");
+        var preciseShow = createShow(preciseStart, preciseStart.plusSeconds(5400), true);
+        long id =
+                create(
+                        VIEWER,
+                        preciseShow,
+                        List.of(preciseShow.places().getFirst()),
+                        UUID.randomUUID());
+        for (String page :
+                List.of(preciseShow.path(), "/account/bookings", "/account/bookings/" + id)) {
+            mvc.perform(get(page).with(user(VIEWER)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("01.01.2030 12:00:17.123456")))
+                    .andExpect(content().string(containsString("UTC")));
+        }
+    }
+
+    @Test
     void replayComparesSetAndRemainsValidAfterClosing() {
         long first = show.places().getFirst();
         long last = show.places().getLast();
@@ -371,19 +392,58 @@ class BookingIntegrationTests {
     }
 
     private <T, U> Race<T, U> race(Supplier<T> first, Callable<U> second) {
-        try (var worker = Executors.newSingleThreadExecutor()) {
-            var result =
+        var worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
+        var submitted = new AtomicReference<Future<U>>();
+        try {
+            T firstResult =
                     transactions.execute(
                             tx -> {
-                                T firstResult = first.get();
+                                jdbc.execute("set local statement_timeout = '10s'");
+                                T result = first.get();
                                 int blocker =
                                         jdbc.queryForObject(
                                                 "select pg_backend_pid()", Integer.class);
-                                Future<U> waiting = worker.submit(second);
+                                Future<U> waiting =
+                                        worker.submit(
+                                                () ->
+                                                        transactions.execute(
+                                                                workerTx -> {
+                                                                    jdbc.execute(
+                                                                            "set local statement_timeout = '10s'");
+                                                                    try {
+                                                                        return second.call();
+                                                                    } catch (
+                                                                            RuntimeException
+                                                                                    exception) {
+                                                                        throw exception;
+                                                                    } catch (Exception exception) {
+                                                                        throw new IllegalStateException(
+                                                                                exception);
+                                                                    }
+                                                                }));
+                                submitted.set(waiting);
                                 awaitBlocked(waiting, blocker);
-                                return new Race<>(firstResult, waiting);
+                                return result;
                             });
-            return result;
+            Future<U> waiting = submitted.get();
+            try {
+                waiting.get(10, TimeUnit.SECONDS);
+            } catch (ExecutionException expectedByCaller) {
+                return new Race<>(firstResult, waiting);
+            } catch (TimeoutException exception) {
+                throw new AssertionError(
+                        "second operation did not complete after commit", exception);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("race interrupted", exception);
+            }
+            return new Race<>(firstResult, waiting);
+        } finally {
+            Future<U> waiting = submitted.get();
+            if (waiting != null && !waiting.isDone()) {
+                waiting.cancel(true);
+            }
+            worker.shutdownNow();
         }
     }
 

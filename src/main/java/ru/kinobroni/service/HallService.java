@@ -1,13 +1,9 @@
 package ru.kinobroni.service;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+
 import ru.kinobroni.domain.Hall;
 import ru.kinobroni.domain.Seat;
 import ru.kinobroni.repository.HallRepository;
@@ -15,6 +11,12 @@ import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.SeatRepository;
 import ru.kinobroni.service.dto.HallLayout;
 import ru.kinobroni.service.dto.HallSummary;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Управление залами и схемой мест. */
 @Service
@@ -27,6 +29,8 @@ public class HallService {
 
     private static final int MAX_SEATS_PER_ROW = 100;
 
+    static final int MAX_CAPACITY = MAX_ROWS * MAX_SEATS_PER_ROW;
+
     private final HallRepository halls;
     private final SeatRepository seats;
     private final ScreeningRepository screenings;
@@ -38,15 +42,20 @@ public class HallService {
     }
 
     public List<HallSummary> listHalls(boolean includeArchived) {
-        List<Hall> result = includeArchived
-                ? halls.findAllByOrderByNameAscIdAsc()
-                : halls.findByArchivedFalseOrderByNameAscIdAsc();
+        List<Hall> result =
+                includeArchived
+                        ? halls.findAllByOrderByNameAscIdAsc()
+                        : halls.findByArchivedFalseOrderByNameAscIdAsc();
         if (result.isEmpty()) {
             return List.of();
         }
-        Set<Long> lockedHalls = Set.copyOf(screenings.findHallIdsWithScreenings(
-                result.stream().map(Hall::getId).toList()));
-        return result.stream().map(hall -> toSummary(hall, lockedHalls.contains(hall.getId()))).toList();
+        Set<Long> lockedHalls =
+                Set.copyOf(
+                        screenings.findHallIdsWithScreenings(
+                                result.stream().map(Hall::getId).toList()));
+        return result.stream()
+                .map(hall -> toSummary(hall, lockedHalls.contains(hall.getId())))
+                .toList();
     }
 
     /** Читает название и места из одного снимка БД. */
@@ -73,7 +82,9 @@ public class HallService {
     public HallLayout updateHall(long hallId, String name, List<Integer> seatsPerRow) {
         String normalizedName = validateName(name);
         List<Integer> rowSizes = validateLayout(seatsPerRow);
-        Hall hall = halls.findByIdForUpdate(hallId).orElseThrow(() -> new HallNotFoundException(hallId));
+        Hall hall =
+                halls.findByIdForUpdate(hallId)
+                        .orElseThrow(() -> new HallNotFoundException(hallId));
         if (hall.isArchived()) {
             throw new HallConflictException("Архивный зал нельзя редактировать");
         }
@@ -93,7 +104,9 @@ public class HallService {
 
     @Transactional
     public HallSummary archiveHall(long hallId) {
-        Hall hall = halls.findByIdForUpdate(hallId).orElseThrow(() -> new HallNotFoundException(hallId));
+        Hall hall =
+                halls.findByIdForUpdate(hallId)
+                        .orElseThrow(() -> new HallNotFoundException(hallId));
         hall.setArchived(true);
         return toSummary(hall, false);
     }
@@ -101,7 +114,9 @@ public class HallService {
     /** Возвращает зал из архива, сохраняя запрет редактирования при наличии сеансов. */
     @Transactional
     public HallSummary restoreHall(long hallId) {
-        Hall hall = halls.findByIdForUpdate(hallId).orElseThrow(() -> new HallNotFoundException(hallId));
+        Hall hall =
+                halls.findByIdForUpdate(hallId)
+                        .orElseThrow(() -> new HallNotFoundException(hallId));
         hall.setArchived(false);
         return toSummary(hall, screenings.existsByHallId(hallId));
     }
@@ -112,18 +127,20 @@ public class HallService {
         }
         String normalized = name.strip();
         if (normalized.codePointCount(0, normalized.length()) > MAX_NAME_LENGTH) {
-            throw new InputValidationException("name",
-                    "Название зала не должно превышать " + MAX_NAME_LENGTH + " символов");
+            throw new InputValidationException(
+                    "name", "Название зала не должно превышать " + MAX_NAME_LENGTH + " символов");
         }
         return normalized;
     }
 
     private List<Integer> validateLayout(List<Integer> seatsPerRow) {
         if (seatsPerRow == null || seatsPerRow.isEmpty()) {
-            throw new InputValidationException("seatsPerRow", "В зале должен быть хотя бы один ряд");
+            throw new InputValidationException(
+                    "seatsPerRow", "В зале должен быть хотя бы один ряд");
         }
         if (seatsPerRow.size() > MAX_ROWS) {
-            throw new InputValidationException("seatsPerRow", "В зале допускается не более " + MAX_ROWS + " рядов");
+            throw new InputValidationException(
+                    "seatsPerRow", "В зале допускается не более " + MAX_ROWS + " рядов");
         }
         for (int index = 0; index < seatsPerRow.size(); index++) {
             Integer count = seatsPerRow.get(index);
@@ -132,7 +149,8 @@ public class HallService {
                 throw new InputValidationException(field, "В ряду должно быть хотя бы одно место");
             }
             if (count > MAX_SEATS_PER_ROW) {
-                throw new InputValidationException(field, "В ряду допускается не более " + MAX_SEATS_PER_ROW + " мест");
+                throw new InputValidationException(
+                        field, "В ряду допускается не более " + MAX_SEATS_PER_ROW + " мест");
             }
         }
         return List.copyOf(seatsPerRow);
@@ -169,7 +187,11 @@ public class HallService {
     }
 
     private HallSummary toSummary(Hall hall, boolean hasScreenings) {
-        return new HallSummary(hall.getId(), hall.getName(), hall.isArchived(), hall.isArchived() || hasScreenings);
+        return new HallSummary(
+                hall.getId(),
+                hall.getName(),
+                hall.isArchived(),
+                hall.isArchived() || hasScreenings);
     }
 
     private HallLayout toLayout(HallSummary hall, List<Seat> hallSeats) {
@@ -178,9 +200,10 @@ public class HallService {
             rows.computeIfAbsent(seat.getRowNumber(), row -> new ArrayList<>())
                     .add(new HallLayout.SeatPosition(seat.getId(), seat.getSeatNumber()));
         }
-        List<HallLayout.Row> layoutRows = rows.entrySet().stream()
-                .map(row -> new HallLayout.Row(row.getKey(), row.getValue()))
-                .toList();
+        List<HallLayout.Row> layoutRows =
+                rows.entrySet().stream()
+                        .map(row -> new HallLayout.Row(row.getKey(), row.getValue()))
+                        .toList();
         return new HallLayout(hall, layoutRows);
     }
 }

@@ -6,10 +6,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import ru.kinobroni.domain.Booking;
-import ru.kinobroni.domain.BookingItem;
 import ru.kinobroni.domain.BookingStatus;
 import ru.kinobroni.domain.Screening;
-import ru.kinobroni.domain.ScreeningSeat;
 import ru.kinobroni.domain.ScreeningStatus;
 import ru.kinobroni.repository.BookingItemRepository;
 import ru.kinobroni.repository.BookingRepository;
@@ -24,10 +22,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class BookingService {
+
+    private static final int WRITE_BATCH_SIZE = 1000;
 
     private final BookingRepository bookings;
     private final BookingItemRepository items;
@@ -81,21 +80,23 @@ public class BookingService {
             throw new BookingConflictException("Сеанс больше недоступен для бронирования.");
         }
         booking.setCreatedAt(now);
-        List<ScreeningSeat> places = seats.findAllByScreeningIdAndIdIn(screeningId, selected);
-        if (places.size() != selected.size()) {
+        if (seats.countByScreeningIdAndIdIn(screeningId, selected) != selected.size()) {
             throw new InputValidationException("Выбранные места не принадлежат этому сеансу.");
         }
-        if (places.stream().anyMatch(place -> place.getCurrentBookingItem() != null)) {
-            throw new BookingConflictException(
-                    "Одно или несколько мест уже заняты. Выберите другие места.");
+        if (seats.existsByScreeningIdAndIdInAndCurrentBookingItemIsNotNull(screeningId, selected)) {
+            throw occupiedPlaces();
         }
-        for (ScreeningSeat place : places) {
-            BookingItem item = new BookingItem();
-            item.setBooking(booking);
-            item.setScreening(screening);
-            item.setScreeningSeat(place);
-            item.setPrice(screening.getPrice());
-            place.setCurrentBookingItem(items.save(item));
+        List<Long> placeIdsForWrite = List.copyOf(selected);
+        for (int start = 0; start < placeIdsForWrite.size(); start += WRITE_BATCH_SIZE) {
+            var batch =
+                    placeIdsForWrite.subList(
+                            start, Math.min(start + WRITE_BATCH_SIZE, placeIdsForWrite.size()));
+            if (items.insertForSeats(booking.getId(), screeningId, screening.getPrice(), batch)
+                            != batch.size()
+                    || seats.assignBookingItems(screeningId, booking.getId(), batch)
+                            != batch.size()) {
+                throw occupiedPlaces();
+            }
         }
         return booking.getId();
     }
@@ -131,10 +132,7 @@ public class BookingService {
 
     private long replay(Booking booking, long screeningId, Set<Long> selected) {
         if (booking.getScreening().getId() == screeningId) {
-            Set<Long> original =
-                    items.findAllForBookings(List.of(booking.getId())).stream()
-                            .map(item -> item.getScreeningSeat().getId())
-                            .collect(Collectors.toSet());
+            Set<Long> original = new HashSet<>(items.findSeatIds(booking.getId()));
             if (original.equals(selected)) {
                 return booking.getId();
             }
@@ -142,10 +140,19 @@ public class BookingService {
         throw new BookingConflictException("Эта операция уже использована для другой заявки.");
     }
 
+    private BookingConflictException occupiedPlaces() {
+        return new BookingConflictException(
+                "Одно или несколько мест уже заняты. Выберите другие места.");
+    }
+
     private Set<Long> validate(List<Long> placeIds, UUID operationId) {
         if (operationId == null || placeIds == null || placeIds.isEmpty()) {
             throw new InputValidationException(
                     "Выберите хотя бы одно место и повторите отправку формы.");
+        }
+        if (placeIds.size() > HallService.MAX_CAPACITY) {
+            throw new InputValidationException(
+                    "Количество выбранных мест превышает максимальную вместимость зала.");
         }
         Set<Long> selected = new HashSet<>();
         for (Long id : placeIds) {

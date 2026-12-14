@@ -15,8 +15,7 @@
                 <td><span th:text="${booking.movieTitle}"></span>
                     <div class="small text-body-secondary" th:text="${dateTimeFormat.format(booking.startsAt)}"></div></td>
                 <td th:text="${booking.hallName}"></td>
-                <td><span th:each="place : ${booking.places}" class="badge text-bg-light me-1"
-                          th:text="${'Ряд ' + place.row + ', место ' + place.number}"></span></td>
+                <td th:text="${booking.seatCount}"></td>
                 <td class="text-nowrap" th:text="${#numbers.formatDecimal(booking.totalPrice, 1, 2) + ' ₽'}"></td>
                 <td><span th:text="${booking.cancelled ? 'Отменена' : 'Действующая'}"></span>
                     <div th:if="${booking.cancelled}" class="small text-body-secondary" th:text="${booking.cancellationReason}"></div></td>
