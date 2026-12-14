@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Редактировать сеанс — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('screenings')}"></nav>
+    <h1 class="h2 mb-3" th:text="${'Редактировать сеанс №' + screening.id}"></h1>
+    <p>Фильм: <strong th:text="${screening.movieTitle}"></strong></p>
+    <form method="post" th:action="@{/admin/screenings/{id}(id=${screening.id})}" th:object="${editForm}">
+        <input type="hidden" th:field="*{expectedVersion}">
+        <p th:if="${#fields.hasErrors('expectedVersion')}" class="alert alert-danger" role="alert">
+            Обновите форму перед сохранением.
+        </p>
+        <p th:each="error : ${#fields.globalErrors()}" class="alert alert-danger" role="alert" th:text="${error}"></p>
+        <div class="mb-3">
+            <label class="form-label" for="hallId">Зал</label>
+            <select class="form-select" th:field="*{hallId}" aria-describedby="hallId-error" required>
+                <option value="">Выберите зал</option>
+                <option th:each="hall : ${halls}" th:value="${hall.id}" th:text="${hall.label}"></option>
+            </select>
+            <div class="text-danger" id="hallId-error" th:text="${hallIdBindingError ?: #strings.listJoin(#fields.errors('hallId'), ' ')}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="startsAt">Начало (UTC)</label>
+            <input class="form-control" type="text" th:field="*{startsAt}" aria-describedby="startsAt-hint startsAt-error" required>
+            <div class="form-text" id="startsAt-hint">Формат: ГГГГ-ММ-ДДTчч:мм:сс, при необходимости — до 6 знаков после точки.</div>
+            <div class="text-danger" id="startsAt-error" th:text="${#strings.listJoin(#fields.errors('startsAt'), ' ')}"></div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="price">Цена</label>
+            <input class="form-control" type="number" th:field="*{price}" min="0" max="9999999999.99" step="0.01"
+                   aria-describedby="price-error" required>
+            <div class="text-danger" id="price-error" th:text="${priceBindingError ?: #strings.listJoin(#fields.errors('price'), ' ')}"></div>
+        </div>
+        <button class="btn btn-warning" type="submit">Сохранить</button>
+        <a class="btn btn-outline-secondary" th:href="@{/admin/screenings/{id}/edit(id=${screening.id})}">Обновить форму</a>
+        <a class="btn btn-outline-secondary" th:href="@{/admin/screenings/{id}(id=${screening.id})}">К карточке сеанса</a>
+    </form>
+</main>
+</body>
+</html>

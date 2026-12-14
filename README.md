@@ -108,6 +108,9 @@ JavaMelody: `/admin/monitoring` (только `ADMIN`, метрики в фор�
 | GET | `/api/admin/bookings/{id}` | Детали бронирования |
 
 Тело создания и редактирования зала: `{"name":"Первый зал","seatsPerRow":[8,8,6]}`.
+
+`PUT /api/admin/screenings/{id}`: `hallId`, `startsAt`, `price` и `expectedVersion` (поле `version` из `GET` по тому же пути). Устаревшая версия — `409`.
+
 Ошибка входных данных: `{"status":400,"message":"…"}`.
 Время в API передаётся в ISO 8601, на страницах — в UTC.
 

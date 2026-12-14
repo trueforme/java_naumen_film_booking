@@ -2,13 +2,16 @@ package ru.kinobroni.web.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -373,6 +376,278 @@ class AdminScreeningIntegrationTests {
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM notifications")).isZero();
         assertThat(count("SELECT count(*) FROM audit_events")).isZero();
+    }
+
+    @Test
+    void editsThroughFormThenMovesToAnotherHallWithoutChangingMovieOrDuration() throws Exception {
+        long screening = create();
+        var originalPlaces = placeIds(screening);
+        String page = PAGE + "/" + screening;
+        jdbc.update("UPDATE movies SET duration_minutes = 75 WHERE id = ?", movie);
+        mvc.perform(get(page).with(admin()))
+                .andExpect(content().string(containsString(page + "/edit")));
+        mvc.perform(get(page + "/edit").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"2099-01-01T10:00:00\"")))
+                .andExpect(content().string(containsString("value=\"123.45\"")))
+                .andExpect(content().string(containsString("name=\"_csrf\"")));
+        mvc.perform(
+                        post(page)
+                                .with(admin())
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T11:00:20.123456")
+                                .param("price", "12.34"))
+                .andExpect(redirectedUrl(page));
+        assertThat(placeIds(screening)).isEqualTo(originalPlaces);
+        long target = halls.createHall("Новый зал", List.of(1, 2)).hall().id();
+        updateApi(screening, target, "2099-01-01T14:00:20.123456+03:00", "12.34")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(screening))
+                .andExpect(jsonPath("$.movieId").value(movie))
+                .andExpect(jsonPath("$.hallId").value(target))
+                .andExpect(jsonPath("$.startsAt").value("2099-01-01T11:00:20.123456Z"))
+                .andExpect(jsonPath("$.endsAt").value("2099-01-01T12:30:20.123456Z"))
+                .andExpect(jsonPath("$.price").value(12.34))
+                .andExpect(jsonPath("$.status").value("SCHEDULED"));
+        assertThat(placeIds(screening)).hasSize(3).doesNotContainAnyElementsOf(originalPlaces);
+        assertThat(
+                        jdbc.queryForList(
+                                """
+                SELECT seat_id FROM screening_seats WHERE screening_id = ? AND hall_id = ?
+                    AND current_booking_item_id IS NULL ORDER BY seat_id
+                """,
+                                Long.class,
+                                screening,
+                                target))
+                .containsExactlyElementsOf(
+                        jdbc.queryForList(
+                                "SELECT id FROM seats WHERE hall_id = ? ORDER BY id",
+                                Long.class,
+                                target));
+        mvc.perform(get(page + "/edit").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        content().string(containsString("value=\"2099-01-01T11:00:20.123456\"")));
+    }
+
+    @Test
+    void rejectsAnyBookingHistoryEvenWhenEverySeatIsFree() throws Exception {
+        long viewer = insertUser("viewer-history", "USER");
+        for (boolean active : List.of(true, false)) {
+            String start = active ? START : "2099-01-01T15:00:00Z";
+            createApi(hall, start, "123.45").andExpect(status().isCreated());
+            long screening = id("SELECT max(id) FROM screenings");
+            var places = placeIds(screening);
+            booking(screening, viewer, places.getFirst(), active);
+            updateApi(screening, hall, start, "10")
+                    .andExpect(status().isConflict())
+                    .andExpect(
+                            jsonPath("$.message")
+                                    .value("Сеанс с историей бронирований нельзя редактировать"));
+            var page = PAGE + "/" + screening;
+            mvc.perform(get(page).with(admin()))
+                    .andExpect(status().isOk())
+                    .andExpect(
+                            content()
+                                    .string(
+                                            containsString(
+                                                    "Сеанс с историей бронирований нельзя редактировать")))
+                    .andExpect(content().string(not(containsString(page + "/edit"))));
+            mvc.perform(get(page + "/edit").with(admin())).andExpect(status().isConflict());
+            mvc.perform(
+                            post(page)
+                                    .with(admin())
+                                    .with(csrf())
+                                    .param("expectedVersion", "0")
+                                    .param("hallId", String.valueOf(hall))
+                                    .param("startsAt", "2099-01-01T19:00")
+                                    .param("price", "10"))
+                    .andExpect(status().isConflict())
+                    .andExpect(
+                            content()
+                                    .string(
+                                            containsString(
+                                                    "Сеанс с историей бронирований нельзя редактировать")));
+            assertThat(placeIds(screening)).isEqualTo(places);
+        }
+        assertThat(count("SELECT count(*) FROM screenings WHERE price = 123.45")).isEqualTo(2);
+    }
+
+    @Test
+    void rollsBackSeatReplacementOnOverlapAndOnFailureDuringInsertion() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        long target = halls.createHall("Зал для переноса", List.of(2)).hall().id();
+        createApi(target, START, "10").andExpect(status().isCreated());
+        updateApi(screening, target, "2099-01-01T11:29:59.999999Z", "10")
+                .andExpect(status().isConflict())
+                .andExpect(
+                        jsonPath("$.message").value("В это время в зале уже запланирован сеанс"));
+        assertOriginalSchedule(screening, places);
+
+        long emptyTarget = halls.createHall("Свободный зал", List.of(2)).hall().id();
+        long failingSeat = id("SELECT max(id) FROM seats WHERE hall_id = ?", emptyTarget);
+        jdbc.execute(
+                "ALTER TABLE screening_seats ADD CONSTRAINT test_reject_replacement CHECK (seat_id <> "
+                        + failingSeat
+                        + ")");
+        try {
+            updateApi(screening, emptyTarget, "2099-01-01T11:30:00Z", "10")
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(
+                            jsonPath("$.message")
+                                    .value("Не удалось выполнить операцию, попробуйте позже"));
+            assertOriginalSchedule(screening, places);
+        } finally {
+            jdbc.execute("ALTER TABLE screening_seats DROP CONSTRAINT test_reject_replacement");
+        }
+        updateApi(screening, target, "2099-01-01T11:30:00Z", "10").andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsInvalidInputAndIneligibleScreeningsOrHalls() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        String page = PAGE + "/" + screening;
+        updateApi(9999, hall, START, "10").andExpect(status().isNotFound());
+        updateApi(screening, 9999, START, "10").andExpect(status().isBadRequest());
+        updateApi(screening, hall, START, "10.001").andExpect(status().isBadRequest());
+        updateApi(screening, hall, "2099-01-01T10:00:00", "10").andExpect(status().isBadRequest());
+        updateApi(screening, hall, "2099-01-01T10:00:00.0000001Z", "10")
+                .andExpect(status().isBadRequest());
+        updateApi(screening, hall, "9999-12-31T23:00:00Z", "10").andExpect(status().isBadRequest());
+        updateApi(screening, hall, NOW.toString(), "10").andExpect(status().isBadRequest());
+        mvc.perform(
+                        post(page)
+                                .with(admin())
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "wrong")
+                                .param("price", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("Укажите корректные дату и время")))
+                .andExpect(content().string(not(containsString("LocalDateTime"))));
+        mvc.perform(
+                        post(page)
+                                .with(admin())
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T10:00")
+                                .param("price", "10.001"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("с точностью до копейки")));
+        long archived = halls.createHall("Архивный зал", List.of(1)).hall().id();
+        halls.archiveHall(archived);
+        updateApi(screening, archived, START, "10").andExpect(status().isConflict());
+        long empty = id("INSERT INTO halls(name) VALUES ('Пустой зал') RETURNING id");
+        updateApi(screening, empty, START, "10").andExpect(status().isConflict());
+        assertOriginalSchedule(screening, places);
+        moveToPast(screening);
+        updateApi(screening, hall, START, "10")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Начавшийся сеанс нельзя редактировать"));
+    }
+
+    @Test
+    void editRoutesRequireAdminAndCsrf() throws Exception {
+        long screening = create();
+        String page = PAGE + "/" + screening;
+        String api = API + "/" + screening;
+        var viewer = user("viewer").roles("USER");
+        mvc.perform(get(page + "/edit")).andExpect(redirectedUrlPattern("**/login"));
+        mvc.perform(get(page + "/edit").with(viewer)).andExpect(status().isForbidden());
+        mvc.perform(post(page).with(csrf())).andExpect(redirectedUrlPattern("**/login"));
+        mvc.perform(post(page).with(admin())).andExpect(status().isForbidden());
+        mvc.perform(post(page).with(viewer).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(put(api).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(put(api).with(admin())).andExpect(status().isForbidden());
+        mvc.perform(put(api).with(viewer).with(csrf())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void staleAdminFormAndApiCannotOverwriteAnotherAdminsEdits() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        String page = PAGE + "/" + screening;
+        var otherAdmin = user("another-admin").roles("ADMIN");
+        mvc.perform(get(page + "/edit").with(otherAdmin))
+                .andExpect(
+                        content().string(containsString("name=\"expectedVersion\" value=\"0\"")));
+        updateApi(screening, hall, "2099-01-01T14:00:00Z", "123.45", 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(
+                        post(page)
+                                .with(otherAdmin)
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T10:00:00")
+                                .param("price", "12.34"))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("Данные сеанса изменились")))
+                .andExpect(content().string(containsString("Обновить форму")));
+        updateApi(screening, hall, START, "12.34", 0).andExpect(status().isConflict());
+        mvc.perform(get(API + "/" + screening).with(admin()))
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.startsAt").value("2099-01-01T14:00:00Z"))
+                .andExpect(jsonPath("$.price").value(123.45));
+        assertThat(placeIds(screening)).isEqualTo(places);
+    }
+
+    @Test
+    void utcEditFormRejectsAnExplicitOffset() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        mvc.perform(
+                        post(PAGE + "/" + screening)
+                                .with(admin())
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T14:00:00+03:00")
+                                .param("price", "12.34"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("без часового смещения")));
+        assertOriginalSchedule(screening, places);
+    }
+
+    private void assertOriginalSchedule(long screening, List<Long> places) throws Exception {
+        assertThat(placeIds(screening)).isEqualTo(places);
+        mvc.perform(get(API + "/" + screening).with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hallId").value(hall))
+                .andExpect(jsonPath("$.startsAt").value("2099-01-01T10:00:00Z"))
+                .andExpect(jsonPath("$.endsAt").value("2099-01-01T11:30:00Z"))
+                .andExpect(jsonPath("$.price").value(123.45));
+    }
+
+    private ResultActions updateApi(long screening, long hallId, String start, String price)
+            throws Exception {
+        var versions =
+                jdbc.queryForList(
+                        "SELECT version FROM screenings WHERE id = ?", Long.class, screening);
+        return updateApi(
+                screening, hallId, start, price, versions.isEmpty() ? 0 : versions.getFirst());
+    }
+
+    private ResultActions updateApi(
+            long screening, long hallId, String start, String price, long version)
+            throws Exception {
+        return mvc.perform(
+                put(API + "/" + screening)
+                        .with(admin())
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                        {"hallId":%d,"startsAt":"%s","price":%s,"expectedVersion":%d}
+                        """
+                                        .formatted(hallId, start, price, version)));
     }
 
     private long create() throws Exception {

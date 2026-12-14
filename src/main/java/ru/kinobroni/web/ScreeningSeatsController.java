@@ -46,9 +46,16 @@ public class ScreeningSeatsController {
             @PathVariable long screeningId,
             @RequestParam(name = "screeningSeatId", required = false) List<Long> placeIds,
             @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) Long expectedVersion,
             Principal principal) {
         try {
-            long id = bookings.create(principal.getName(), screeningId, placeIds, operationId);
+            long id =
+                    bookings.create(
+                            principal.getName(),
+                            screeningId,
+                            placeIds,
+                            operationId,
+                            expectedVersion);
             RedirectView redirect = new RedirectView("/account/bookings/" + id, true);
             redirect.setStatusCode(HttpStatus.SEE_OTHER);
             return new ModelAndView(redirect);

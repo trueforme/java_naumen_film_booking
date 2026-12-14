@@ -27,6 +27,10 @@ public interface ScreeningSeatRepository extends JpaRepository<ScreeningSeat, Lo
             """)
     List<Long> findScreeningIdsWithFreeSeats(@Param("screeningIds") Collection<Long> screeningIds);
 
+    @Modifying
+    @Query("delete from ScreeningSeat ss where ss.screening.id = :screeningId")
+    void deleteForScreening(@Param("screeningId") long screeningId);
+
     long countByScreeningIdAndIdIn(long screeningId, Collection<Long> ids);
 
     boolean existsByScreeningIdAndIdInAndCurrentBookingItemIsNotNull(

@@ -4,6 +4,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +15,7 @@ import ru.kinobroni.service.AdminScreeningService;
 import ru.kinobroni.service.ScreeningCancellationService;
 import ru.kinobroni.service.dto.ScreeningView;
 
+import java.math.BigDecimal;
 import java.security.Principal;
 
 @RestController
@@ -48,6 +50,19 @@ public class AdminScreeningApiController {
     public ScreeningView details(@PathVariable long id) {
         return adminScreeningService.get(id);
     }
+
+    @PutMapping("/{id}")
+    public ScreeningView update(@PathVariable long id, @RequestBody EditRequest request) {
+        return adminScreeningService.update(
+                id,
+                request.hallId(),
+                ScreeningRequest.parseStart(request.startsAt()),
+                request.price(),
+                request.expectedVersion());
+    }
+
+    public record EditRequest(
+            Long hallId, String startsAt, BigDecimal price, Long expectedVersion) {}
 
     @PostMapping
     public ResponseEntity<ScreeningView> create(@RequestBody ScreeningRequest request) {
