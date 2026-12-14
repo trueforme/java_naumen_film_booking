@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(~{::title}, ~{::main})}">
+<head><title>Фильмы — КиноБрони</title></head>
+<body>
+<main id="main-content" class="container flex-grow-1 pb-5" tabindex="-1">
+    <nav th:replace="~{fragments/admin-navigation :: navigation('movies')}"></nav>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <h1 class="h2 mb-0">Фильмы</h1>
+        <a class="btn btn-warning" th:href="@{/admin/movies/new}">Создать фильм</a>
+    </div>
+    <div th:if="${successMessage}" class="alert alert-success" role="status" th:text="${successMessage}"></div>
+    <p class="text-body-secondary">Всего: <span th:text="${page.totalElements}"></span>.</p>
+    <div th:if="${page.empty}" class="empty-state border rounded p-4">
+        <p>На этой странице фильмов нет.</p>
+        <a th:if="${page.totalElements > 0}" th:href="@{/admin/movies(page=0,size=${page.size})}">К первой странице</a>
+    </div>
+    <div th:unless="${page.empty}" class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Название</th><th>Жанр</th><th>Длительность</th><th>Рейтинг</th><th>Публикация</th><th>Действие</th></tr></thead>
+            <tbody><tr th:each="movie : ${page.content}">
+                <td><a th:href="@{/admin/movies/{id}/edit(id=${movie.id})}" th:text="${movie.title}"></a></td>
+                <td th:text="${movie.genre}"></td>
+                <td th:text="${movie.durationMinutes + ' мин.'}"></td>
+                <td th:text="${movie.ageRating + '+'}"></td>
+                <td th:text="${movie.published} ? 'Опубликован' : 'Скрыт'"></td>
+                <td>
+                    <form method="post" th:action="@{/admin/movies/{id}/publication(id=${movie.id})}">
+                        <input type="hidden" name="published" th:value="${!movie.published}">
+                        <button class="btn btn-sm btn-outline-secondary" type="submit"
+                                th:text="${movie.published} ? 'Скрыть' : 'Опубликовать'"
+                                th:aria-label="${(movie.published ? 'Скрыть: ' : 'Опубликовать: ') + movie.title}"></button>
+                    </form>
+                </td>
+            </tr></tbody>
+        </table>
+    </div>
+    <nav th:unless="${page.empty}" class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+         aria-label="Страницы фильмов">
+        <a th:if="${page.hasPrevious()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/movies(page=${page.number - 1},size=${page.size})}">Назад</a>
+        <span th:text="${'Страница ' + (page.number + 1) + ' из ' + page.totalPages}"></span>
+        <a th:if="${page.hasNext()}" class="btn btn-outline-secondary"
+           th:href="@{/admin/movies(page=${page.number + 1},size=${page.size})}">Далее</a>
+    </nav>
+</main>
+</body>
+</html>
