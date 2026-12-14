@@ -103,6 +103,7 @@ class AdminScreeningServiceTests {
         screening.setEndsAt(oldStart.plusSeconds(5400));
         when(clock.instant()).thenAnswer(invocation -> now.get());
         when(screenings.findByIdForUpdate(1L)).thenReturn(Optional.of(screening));
+        when(halls.findByIdForUpdate(1L)).thenReturn(Optional.of(oldHall));
         when(halls.findByIdForUpdate(2L))
                 .thenAnswer(
                         invocation -> {
@@ -112,7 +113,7 @@ class AdminScreeningServiceTests {
         when(seats.findAllByHallIdOrderByRowNumberAscSeatNumberAsc(2L))
                 .thenReturn(List.of(new Seat()));
 
-        assertThatThrownBy(() -> service.update(1L, 2L, newStart, BigDecimal.TEN))
+        assertThatThrownBy(() -> service.update(1L, 2L, newStart, BigDecimal.TEN, 0L))
                 .isInstanceOf(
                         oldStartBecomesDue
                                 ? ScreeningConflictException.class

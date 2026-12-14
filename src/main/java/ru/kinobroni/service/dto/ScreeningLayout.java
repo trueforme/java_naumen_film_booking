@@ -6,6 +6,7 @@ import java.util.List;
 
 public record ScreeningLayout(
         long id,
+        long version,
         String movieTitle,
         String hallName,
         Instant startsAt,

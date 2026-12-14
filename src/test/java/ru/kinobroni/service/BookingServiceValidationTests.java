@@ -29,7 +29,7 @@ class BookingServiceValidationTests {
                 new BookingService(bookings, items, screenings, seats, users, Clock.systemUTC());
         var oversized = LongStream.rangeClosed(1, HallService.MAX_CAPACITY + 1).boxed().toList();
 
-        assertThatThrownBy(() -> service.create("viewer", 1, oversized, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.create("viewer", 1, oversized, UUID.randomUUID(), 0L))
                 .isInstanceOf(InputValidationException.class)
                 .hasMessageContaining("вместимость");
         verifyNoInteractions(bookings, items, screenings, seats, users);

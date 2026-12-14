@@ -8,6 +8,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -36,6 +38,14 @@ public class Screening extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private ScreeningStatus status;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
+
+    public long getVersion() {
+        return version;
+    }
 
     public Movie getMovie() {
         return movie;

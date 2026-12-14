@@ -44,8 +44,8 @@ logging:
 
 server:
   tomcat:
-    # До 100 × 100 мест плюс operationId и CSRF-токен.
-    max-parameter-count: 10002
+    # До 100 × 100 мест плюс operationId, expectedVersion и CSRF-токен.
+    max-parameter-count: 10003
   servlet:
     session:
       tracking-modes: cookie

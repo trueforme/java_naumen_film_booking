@@ -57,10 +57,12 @@ public class AdminScreeningApiController {
                 id,
                 request.hallId(),
                 ScreeningRequest.parseStart(request.startsAt()),
-                request.price());
+                request.price(),
+                request.expectedVersion());
     }
 
-    public record EditRequest(Long hallId, String startsAt, BigDecimal price) {}
+    public record EditRequest(
+            Long hallId, String startsAt, BigDecimal price, Long expectedVersion) {}
 
     @PostMapping
     public ResponseEntity<ScreeningView> create(@RequestBody ScreeningRequest request) {

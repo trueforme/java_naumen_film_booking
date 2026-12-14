@@ -395,6 +395,7 @@ class AdminScreeningIntegrationTests {
                         post(page)
                                 .with(admin())
                                 .with(csrf())
+                                .param("expectedVersion", "0")
                                 .param("hallId", String.valueOf(hall))
                                 .param("startsAt", "2099-01-01T11:00:20.123456")
                                 .param("price", "12.34"))
@@ -459,6 +460,7 @@ class AdminScreeningIntegrationTests {
                             post(page)
                                     .with(admin())
                                     .with(csrf())
+                                    .param("expectedVersion", "0")
                                     .param("hallId", String.valueOf(hall))
                                     .param("startsAt", "2099-01-01T19:00")
                                     .param("price", "10"))
@@ -521,6 +523,7 @@ class AdminScreeningIntegrationTests {
                         post(page)
                                 .with(admin())
                                 .with(csrf())
+                                .param("expectedVersion", "0")
                                 .param("hallId", String.valueOf(hall))
                                 .param("startsAt", "wrong")
                                 .param("price", "10"))
@@ -531,6 +534,7 @@ class AdminScreeningIntegrationTests {
                         post(page)
                                 .with(admin())
                                 .with(csrf())
+                                .param("expectedVersion", "0")
                                 .param("hallId", String.valueOf(hall))
                                 .param("startsAt", "2099-01-01T10:00")
                                 .param("price", "10.001"))
@@ -564,6 +568,54 @@ class AdminScreeningIntegrationTests {
         mvc.perform(put(api).with(viewer).with(csrf())).andExpect(status().isForbidden());
     }
 
+    @Test
+    void staleAdminFormAndApiCannotOverwriteAnotherAdminsEdits() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        String page = PAGE + "/" + screening;
+        var otherAdmin = user("another-admin").roles("ADMIN");
+        mvc.perform(get(page + "/edit").with(otherAdmin))
+                .andExpect(
+                        content().string(containsString("name=\"expectedVersion\" value=\"0\"")));
+        updateApi(screening, hall, "2099-01-01T14:00:00Z", "123.45", 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(
+                        post(page)
+                                .with(otherAdmin)
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T10:00:00")
+                                .param("price", "12.34"))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("Данные сеанса изменились")))
+                .andExpect(content().string(containsString("Обновить форму")));
+        updateApi(screening, hall, START, "12.34", 0).andExpect(status().isConflict());
+        mvc.perform(get(API + "/" + screening).with(admin()))
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.startsAt").value("2099-01-01T14:00:00Z"))
+                .andExpect(jsonPath("$.price").value(123.45));
+        assertThat(placeIds(screening)).isEqualTo(places);
+    }
+
+    @Test
+    void utcEditFormRejectsAnExplicitOffset() throws Exception {
+        long screening = create();
+        var places = placeIds(screening);
+        mvc.perform(
+                        post(PAGE + "/" + screening)
+                                .with(admin())
+                                .with(csrf())
+                                .param("expectedVersion", "0")
+                                .param("hallId", String.valueOf(hall))
+                                .param("startsAt", "2099-01-01T14:00:00+03:00")
+                                .param("price", "12.34"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("без часового смещения")));
+        assertOriginalSchedule(screening, places);
+    }
+
     private void assertOriginalSchedule(long screening, List<Long> places) throws Exception {
         assertThat(placeIds(screening)).isEqualTo(places);
         mvc.perform(get(API + "/" + screening).with(admin()))
@@ -576,6 +628,16 @@ class AdminScreeningIntegrationTests {
 
     private ResultActions updateApi(long screening, long hallId, String start, String price)
             throws Exception {
+        var versions =
+                jdbc.queryForList(
+                        "SELECT version FROM screenings WHERE id = ?", Long.class, screening);
+        return updateApi(
+                screening, hallId, start, price, versions.isEmpty() ? 0 : versions.getFirst());
+    }
+
+    private ResultActions updateApi(
+            long screening, long hallId, String start, String price, long version)
+            throws Exception {
         return mvc.perform(
                 put(API + "/" + screening)
                         .with(admin())
@@ -583,9 +645,9 @@ class AdminScreeningIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                        {"hallId":%d,"startsAt":"%s","price":%s}
+                        {"hallId":%d,"startsAt":"%s","price":%s,"expectedVersion":%d}
                         """
-                                        .formatted(hallId, start, price)));
+                                        .formatted(hallId, start, price, version)));
     }
 
     private long create() throws Exception {

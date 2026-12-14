@@ -56,6 +56,7 @@ public class ScreeningLayoutService {
         }
         return new ScreeningLayout(
                 screeningId,
+                screening.getVersion(),
                 screening.getMovie().getTitle(),
                 screening.getHall().getName(),
                 screening.getStartsAt(),

@@ -51,7 +51,12 @@ public class BookingService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public long create(String login, long screeningId, List<Long> placeIds, UUID operationId) {
+    public long create(
+            String login,
+            long screeningId,
+            List<Long> placeIds,
+            UUID operationId,
+            Long expectedVersion) {
         Set<Long> selected = validate(placeIds, operationId);
         Screening screening = lockScreening(screeningId);
         long userId =
@@ -64,6 +69,14 @@ public class BookingService {
         }
         if (!screening.getMovie().isPublished()) {
             throw new ScreeningNotFoundException(screeningId);
+        }
+
+        if (screening.getStatus() == ScreeningStatus.CANCELLED) {
+            throw new BookingConflictException("Сеанс больше недоступен для бронирования.");
+        }
+        if (expectedVersion == null || expectedVersion != screening.getVersion()) {
+            throw new BookingConflictException(
+                    "Условия сеанса изменились. Проверьте актуальные время и цену и подтвердите бронь заново.");
         }
 
         // ON CONFLICT не прерывает транзакцию: следующий SELECT видит победителя при READ

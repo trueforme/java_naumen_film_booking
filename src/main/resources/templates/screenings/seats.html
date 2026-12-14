@@ -21,6 +21,7 @@
     <h2 class="h4">Схема мест</h2>
     <p th:if="${selectable}">Выбор мест не удерживает их. Бронь создаётся после подтверждения.</p>
     <form th:if="${selectable}" th:action="@{/screenings/{id}/seats(id=${layout.id})}" method="post">
+        <input type="hidden" name="expectedVersion" th:value="${layout.version}">
         <input type="hidden" name="operationId" th:value="${operationId}">
         <th:block th:replace="~{:: rows(${true})}"></th:block>
         <button class="btn btn-warning" type="submit">Подтвердить бронь</button>

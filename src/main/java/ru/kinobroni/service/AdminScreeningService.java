@@ -1,6 +1,7 @@
 package ru.kinobroni.service;
 
-import org.springframework.dao.DataIntegrityViolationException;
+import org.postgresql.util.PSQLException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -117,6 +118,15 @@ public class AdminScreeningService {
 
     @Transactional
     public ScreeningView create(Long movieId, Long hallId, Instant startsAt, BigDecimal price) {
+        try {
+            return createSchedule(movieId, hallId, startsAt, price);
+        } catch (RuntimeException error) {
+            throw scheduleWriteError(error);
+        }
+    }
+
+    private ScreeningView createSchedule(
+            Long movieId, Long hallId, Instant startsAt, BigDecimal price) {
         if (movieId == null || movieId <= 0) {
             throw new InputValidationException("movieId", "Выберите фильм");
         }
@@ -145,13 +155,23 @@ public class AdminScreeningService {
         screening.setEndsAt(endsAt);
         screening.setPrice(price.setScale(2));
         screening.setStatus(ScreeningStatus.SCHEDULED);
-        saveSchedule(screening);
+        screenings.saveAndFlush(screening);
         createScreeningSeats(screening, hallSeats);
         return toView(screening);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ScreeningView update(long id, Long hallId, Instant startsAt, BigDecimal price) {
+    public ScreeningView update(
+            long id, Long hallId, Instant startsAt, BigDecimal price, Long expectedVersion) {
+        try {
+            return updateSchedule(id, hallId, startsAt, price, expectedVersion);
+        } catch (RuntimeException error) {
+            throw scheduleWriteError(error);
+        }
+    }
+
+    private ScreeningView updateSchedule(
+            long id, Long hallId, Instant startsAt, BigDecimal price, Long expectedVersion) {
         Screening screening =
                 screenings
                         .findByIdForUpdate(id)
@@ -163,20 +183,34 @@ public class AdminScreeningService {
             throw new ScreeningConflictException(reason);
         }
 
-        boolean movingHall = !screening.getHall().getId().equals(hallId);
+        if (expectedVersion == null || expectedVersion < 0) {
+            throw new InputValidationException(
+                    "expectedVersion", "Обновите форму перед сохранением");
+        }
+        if (expectedVersion != screening.getVersion()) {
+            throw new ScreeningConflictException(
+                    "Данные сеанса изменились. Обновите форму перед сохранением");
+        }
+
+        long sourceHallId = screening.getHall().getId();
+        boolean movingHall = sourceHallId != hallId;
         Hall hall = screening.getHall();
         List<Seat> hallSeats = List.of();
         if (movingHall) {
-            hall =
-                    halls.findByIdForUpdate(hallId)
-                            .orElseThrow(
-                                    () ->
-                                            new InputValidationException(
-                                                    "hallId", "Выбранный зал не найден"));
+            // Сначала сеанс; залы блокируются по ID, в том числе при встречных переносах.
+            if (sourceHallId < hallId) {
+                lockHallForEdit(sourceHallId);
+                hall = lockHallForEdit(hallId);
+            } else {
+                hall = lockHallForEdit(hallId);
+                lockHallForEdit(sourceHallId);
+            }
             if (hall.isArchived()) {
                 throw new ScreeningConflictException("Нельзя перенести сеанс в архивный зал");
             }
             hallSeats = requireHallSeats(hallId);
+        } else if (!startsAt.equals(oldStart)) {
+            hall = lockHallForEdit(hallId);
         }
         Instant endsAt = screening.getEndsAt();
         if (!startsAt.equals(oldStart)) {
@@ -189,19 +223,17 @@ public class AdminScreeningService {
             screeningSeats.deleteForScreening(id);
             screeningSeats.flush();
         }
-        Instant now = clock.instant();
-        if (!oldStart.isAfter(now)) {
-            throw new ScreeningConflictException("Начавшийся сеанс нельзя редактировать");
-        }
-        validateFutureStart(startsAt, now);
+        validateEditTimes(oldStart, startsAt);
         screening.setHall(hall);
         screening.setStartsAt(startsAt);
         screening.setEndsAt(endsAt);
         screening.setPrice(price.setScale(2));
-        saveSchedule(screening);
+        screenings.saveAndFlush(screening);
         if (movingHall) {
             createScreeningSeats(screening, hallSeats);
+            screeningSeats.flush();
         }
+        validateEditTimes(oldStart, startsAt);
         return toView(screening);
     }
 
@@ -246,16 +278,44 @@ public class AdminScreeningService {
         }
     }
 
-    private void saveSchedule(Screening screening) {
-        try {
-            screenings.saveAndFlush(screening);
-        } catch (DataIntegrityViolationException error) {
-            if (error.getMostSpecificCause() instanceof SQLException violation
-                    && "23P01".equals(violation.getSQLState())) {
-                throw new ScreeningConflictException("В это время в зале уже запланирован сеанс");
-            }
-            throw error;
+    private Hall lockHallForEdit(long hallId) {
+        return halls.findByIdForUpdate(hallId)
+                .orElseThrow(
+                        () -> new InputValidationException("hallId", "Выбранный зал не найден"));
+    }
+
+    private void validateEditTimes(Instant oldStart, Instant newStart) {
+        Instant now = clock.instant();
+        if (!oldStart.isAfter(now)) {
+            throw new ScreeningConflictException("Начавшийся сеанс нельзя редактировать");
         }
+        validateFutureStart(newStart, now);
+    }
+
+    private static RuntimeException scheduleWriteError(RuntimeException error) {
+        if (error instanceof OptimisticLockingFailureException) {
+            return new ScreeningConflictException(
+                    "Данные сеанса изменились. Обновите форму перед сохранением");
+        }
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof PSQLException violation
+                    && "23P01".equals(violation.getSQLState())
+                    && violation.getServerErrorMessage() != null
+                    && "ex_screenings_overlap"
+                            .equals(violation.getServerErrorMessage().getConstraint())) {
+                return new ScreeningConflictException("В это время в зале уже запланирован сеанс");
+            }
+            if (cause instanceof SQLException sql
+                    && sql.getSQLState() != null
+                    && switch (sql.getSQLState()) {
+                        case "40001", "40P01", "55P03" -> true;
+                        default -> false;
+                    }) {
+                return new ScreeningConflictException(
+                        "Расписание одновременно изменилось. Обновите данные и повторите операцию");
+            }
+        }
+        return error;
     }
 
     private void createScreeningSeats(Screening screening, List<Seat> hallSeats) {
@@ -282,7 +342,8 @@ public class AdminScreeningService {
                 screening.getStartsAt(),
                 screening.getEndsAt(),
                 screening.getPrice(),
-                screening.getStatus());
+                screening.getStatus(),
+                screening.getVersion());
     }
 
     public record Option(long id, String label) {}

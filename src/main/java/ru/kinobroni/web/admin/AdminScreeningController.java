@@ -23,7 +23,11 @@ import ru.kinobroni.service.dto.ScreeningView;
 
 import java.security.Principal;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -88,8 +92,10 @@ public class AdminScreeningController {
                 "editForm",
                 new ScreeningEditForm(
                         screening.hallId(),
-                        screening.startsAt().atOffset(ZoneOffset.UTC).toLocalDateTime(),
-                        screening.price()));
+                        DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(
+                                screening.startsAt().atOffset(ZoneOffset.UTC)),
+                        screening.price(),
+                        screening.version()));
         return editView(screening, model);
     }
 
@@ -105,7 +111,6 @@ public class AdminScreeningController {
             for (var entry :
                     Map.of(
                                     "hallId", "Выберите зал",
-                                    "startsAt", "Укажите корректные дату и время",
                                     "price", "Укажите корректную цену")
                             .entrySet()) {
                 if (errors.hasFieldErrors(entry.getKey())) {
@@ -119,8 +124,9 @@ public class AdminScreeningController {
             adminScreeningService.update(
                     id,
                     form.hallId(),
-                    form.startsAt() == null ? null : form.startsAt().toInstant(ZoneOffset.UTC),
-                    form.price());
+                    parseUtcStart(form.startsAt()),
+                    form.price(),
+                    form.expectedVersion());
             redirect.addFlashAttribute("successMessage", "Изменения сеанса сохранены");
             return "redirect:/admin/screenings/" + id;
         } catch (InputValidationException error) {
@@ -137,6 +143,19 @@ public class AdminScreeningController {
             return editView(screening, model);
         }
         return editView(adminScreeningService.get(id), model);
+    }
+
+    private static Instant parseUtcStart(String startsAt) {
+        if (startsAt == null || startsAt.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(startsAt, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                    .toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException error) {
+            throw new InputValidationException(
+                    "startsAt", "Укажите корректные дату и время в UTC без часового смещения");
+        }
     }
 
     private String editView(ScreeningView screening, Model model) {

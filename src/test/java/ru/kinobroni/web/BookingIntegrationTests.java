@@ -15,6 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -128,6 +130,7 @@ class BookingIntegrationTests {
                                 post(path)
                                         .session(session)
                                         .with(csrf())
+                                        .param("expectedVersion", "0")
                                         .param("operationId", UUID.randomUUID().toString())
                                         .param(
                                                 "screeningSeatId",
@@ -164,6 +167,7 @@ class BookingIntegrationTests {
                         post(show.path())
                                 .with(user(OTHER))
                                 .with(csrf())
+                                .param("expectedVersion", "0")
                                 .param("operationId", UUID.randomUUID().toString()))
                 .andExpect(status().isBadRequest());
         for (String[] places :
@@ -172,6 +176,7 @@ class BookingIntegrationTests {
                             post(show.path())
                                     .with(user(OTHER))
                                     .with(csrf())
+                                    .param("expectedVersion", "0")
                                     .param("operationId", UUID.randomUUID().toString())
                                     .param("screeningSeatId", places))
                     .andExpect(status().isBadRequest());
@@ -181,6 +186,7 @@ class BookingIntegrationTests {
                         post(show.path())
                                 .with(user(OTHER))
                                 .with(csrf())
+                                .param("expectedVersion", "0")
                                 .param("operationId", rejected.toString())
                                 .param("screeningSeatId", "" + taken, "" + free))
                 .andExpect(status().isConflict())
@@ -382,7 +388,7 @@ class BookingIntegrationTests {
         var result =
                 race(
                         () -> create(VIEWER, show, List.of(place), UUID.randomUUID()),
-                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN));
+                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN, 0L));
         assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .cause()
@@ -394,13 +400,17 @@ class BookingIntegrationTests {
     }
 
     @Test
-    void editCommitsFirstAndWaitingBookingRejectsOldSeats() {
+    void editCommitsFirstAndWaitingBookingRejectsOldVersionAndOldSeats() {
         long target = halls.createHall("Другой зал", List.of(2)).hall().id();
         var result =
                 race(
                         () ->
                                 screenings.update(
-                                        show.id(), target, START.plusSeconds(60), BigDecimal.TEN),
+                                        show.id(),
+                                        target,
+                                        START.plusSeconds(60),
+                                        BigDecimal.TEN,
+                                        0L),
                         () ->
                                 create(
                                         VIEWER,
@@ -410,16 +420,29 @@ class BookingIntegrationTests {
         assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .cause()
+                .isInstanceOf(BookingConflictException.class)
+                .hasMessageContaining("Условия сеанса изменились");
+        var edited = result.first();
+        assertThat(edited.hallId()).isEqualTo(target);
+        assertThatThrownBy(
+                        () ->
+                                bookings.create(
+                                        VIEWER,
+                                        show.id(),
+                                        show.places(),
+                                        UUID.randomUUID(),
+                                        edited.version()))
                 .isInstanceOf(InputValidationException.class)
                 .hasMessageContaining("не принадлежат этому сеансу");
-        assertThat(result.first().hallId()).isEqualTo(target);
         assertThat(jdbc.queryForObject("select count(*) from bookings", Integer.class)).isZero();
         long newPlace =
                 jdbc.queryForObject(
                         "select min(id) from screening_seats where screening_id = ?",
                         Long.class,
                         show.id());
-        long booking = create(VIEWER, show, List.of(newPlace), UUID.randomUUID());
+        long booking =
+                bookings.create(
+                        VIEWER, show.id(), List.of(newPlace), UUID.randomUUID(), edited.version());
         assertThat(
                         jdbc.queryForObject(
                                 "select price from booking_items where booking_id = ?",
@@ -437,13 +460,195 @@ class BookingIntegrationTests {
                             cancellation.cancel(show.id(), ADMIN);
                             return null;
                         },
-                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN));
+                        () -> screenings.update(show.id(), target, START, BigDecimal.TEN, 0L));
         assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .cause()
                 .isInstanceOf(ScreeningConflictException.class)
                 .hasMessageContaining("Отменённый сеанс");
         assertThat(screenings.get(show.id()).hallId()).isNotEqualTo(target);
+    }
+
+    @Test
+    void staleBookingFormShowsNewTermsAndRequiresExplicitConfirmation() throws Exception {
+        long hall = screenings.get(show.id()).hallId();
+        long place = show.places().getFirst();
+        var original = screenings.update(show.id(), hall, START, new BigDecimal("300"), 0L);
+        mvc.perform(get(show.path()).with(user(VIEWER)))
+                .andExpect(content().string(containsString("12:00:00")))
+                .andExpect(
+                        content()
+                                .string(
+                                        containsString(
+                                                "name=\"expectedVersion\" value=\""
+                                                        + original.version()
+                                                        + "\"")));
+        var edited =
+                screenings.update(
+                        show.id(),
+                        hall,
+                        START.plusSeconds(3 * 3600),
+                        new BigDecimal("600"),
+                        original.version());
+        var key = UUID.randomUUID();
+        mvc.perform(
+                        post(show.path())
+                                .with(user(VIEWER))
+                                .with(csrf())
+                                .param("operationId", key.toString())
+                                .param("expectedVersion", Long.toString(original.version()))
+                                .param("screeningSeatId", Long.toString(place)))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(containsString("Условия сеанса изменились")))
+                .andExpect(content().string(containsString("15:00:00")))
+                .andExpect(content().string(containsString("600")))
+                .andExpect(
+                        content()
+                                .string(
+                                        containsString(
+                                                "name=\"expectedVersion\" value=\""
+                                                        + edited.version()
+                                                        + "\"")));
+        assertThat(jdbc.queryForObject("select count(*) from bookings", Integer.class)).isZero();
+        assertThat(assignment(place)).isNull();
+
+        String confirmation =
+                mvc.perform(
+                                post(show.path())
+                                        .with(user(VIEWER))
+                                        .with(csrf())
+                                        .param("operationId", key.toString())
+                                        .param("expectedVersion", Long.toString(edited.version()))
+                                        .param("screeningSeatId", Long.toString(place)))
+                        .andExpect(status().isSeeOther())
+                        .andReturn()
+                        .getResponse()
+                        .getRedirectedUrl();
+        assertThat(jdbc.queryForObject("select price from booking_items", BigDecimal.class))
+                .isEqualByComparingTo("600");
+        mvc.perform(
+                        post(show.path())
+                                .with(user(VIEWER))
+                                .with(csrf())
+                                .param("operationId", key.toString())
+                                .param("expectedVersion", Long.toString(original.version()))
+                                .param("screeningSeatId", Long.toString(place)))
+                .andExpect(status().isSeeOther())
+                .andExpect(redirectedUrl(confirmation));
+        assertThatThrownBy(
+                        () ->
+                                bookings.create(
+                                        VIEWER,
+                                        show.id(),
+                                        List.of(show.places().getLast()),
+                                        key,
+                                        original.version()))
+                .isInstanceOf(BookingConflictException.class)
+                .hasMessageContaining("другой заявки");
+    }
+
+    @Test
+    void createAndSameHallRescheduleSerializeOnTheHallLock() {
+        var original = screenings.get(show.id());
+        Instant slot = START.plusSeconds(7200);
+        var result =
+                race(
+                        () ->
+                                screenings.create(
+                                        original.movieId(),
+                                        original.hallId(),
+                                        slot,
+                                        BigDecimal.TEN),
+                        () ->
+                                screenings.update(
+                                        show.id(),
+                                        original.hallId(),
+                                        slot,
+                                        BigDecimal.ONE,
+                                        original.version()),
+                        () -> {
+                            jdbc.execute("select pg_stat_clear_snapshot()");
+                            var blocked =
+                                    jdbc.queryForList(
+                                            """
+                                    select query from pg_stat_activity
+                                      where pg_backend_pid() = any(pg_blocking_pids(pid))
+                                    """,
+                                            String.class);
+                            assertThat(blocked)
+                                    .singleElement()
+                                    .asString()
+                                    .containsIgnoringCase("from halls");
+                        });
+        assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOf(ScreeningConflictException.class)
+                .hasMessageContaining("уже запланирован сеанс");
+        assertThat(screenings.get(show.id())).isEqualTo(original);
+        assertThat(result.first().startsAt()).isEqualTo(slot);
+        assertThat(
+                        jdbc.queryForList(
+                                "select id from screening_seats where screening_id = ? order by id",
+                                Long.class,
+                                show.id()))
+                .isEqualTo(show.places());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rollsBackHallAndSeatsWhenAStartBecomesDueDuringSeatInsert(boolean oldStartBecomesDue) {
+        var original = screenings.get(show.id());
+        long target = halls.createHall("Зал для теста ожидания", List.of(2)).hall().id();
+        Instant newStart = START.plusSeconds(oldStartBecomesDue ? 60 : -60);
+        var now = new AtomicReference<>(START.minusSeconds(3600));
+        when(clock.instant()).thenAnswer(invocation -> now.get());
+        jdbc.execute(
+                """
+                create function test_wait_screening_seat() returns trigger language plpgsql as $$
+                begin
+                    perform pg_advisory_xact_lock(80501);
+                    return new;
+                end $$
+                """);
+        try {
+            jdbc.execute(
+                    """
+                    create trigger test_wait_screening_seat before insert on screening_seats
+                    for each row execute function test_wait_screening_seat()
+                    """);
+            var result =
+                    race(
+                            () -> {
+                                jdbc.execute("select pg_advisory_xact_lock(80501)");
+                                return null;
+                            },
+                            () ->
+                                    screenings.update(
+                                            show.id(),
+                                            target,
+                                            newStart,
+                                            BigDecimal.TEN,
+                                            original.version()),
+                            () -> now.set(oldStartBecomesDue ? START : newStart));
+            assertThatThrownBy(() -> result.second().get(10, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .cause()
+                    .isInstanceOf(
+                            oldStartBecomesDue
+                                    ? ScreeningConflictException.class
+                                    : InputValidationException.class);
+            assertThat(screenings.get(show.id())).isEqualTo(original);
+            assertThat(
+                            jdbc.queryForList(
+                                    "select id from screening_seats where screening_id = ? order by id",
+                                    Long.class,
+                                    show.id()))
+                    .isEqualTo(show.places());
+        } finally {
+            jdbc.execute("drop trigger if exists test_wait_screening_seat on screening_seats");
+            jdbc.execute("drop function test_wait_screening_seat()");
+        }
     }
 
     private void assertClosed(Show screening) throws Exception {
@@ -470,6 +675,10 @@ class BookingIntegrationTests {
     }
 
     private <T, U> Race<T, U> race(Supplier<T> first, Callable<U> second) {
+        return race(first, second, () -> {});
+    }
+
+    private <T, U> Race<T, U> race(Supplier<T> first, Callable<U> second, Runnable whileBlocked) {
         var worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
         var submitted = new AtomicReference<Future<U>>();
         try {
@@ -501,6 +710,7 @@ class BookingIntegrationTests {
                                                                 }));
                                 submitted.set(waiting);
                                 awaitBlocked(waiting, blocker);
+                                whileBlocked.run();
                                 return result;
                             });
             Future<U> waiting = submitted.get();
@@ -547,7 +757,7 @@ class BookingIntegrationTests {
     }
 
     private long create(String login, Show screening, List<Long> places, UUID key) {
-        return bookings.create(login, screening.id(), places, key);
+        return bookings.create(login, screening.id(), places, key, 0L);
     }
 
     private Long assignment(long place) {

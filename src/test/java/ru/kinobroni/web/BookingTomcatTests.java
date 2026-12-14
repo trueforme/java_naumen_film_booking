@@ -94,7 +94,8 @@ class BookingTomcatTests {
                                 .statusCode())
                 .isEqualTo(400);
         assertThat(post(SEATS, validPrefix + "&screeningSeatId=%ZZ").statusCode()).isEqualTo(400);
-        verify(bookings, never()).create(anyString(), anyLong(), anyList(), any(UUID.class));
+        verify(bookings, never())
+                .create(anyString(), anyLong(), anyList(), any(UUID.class), anyLong());
         assertNoBooking();
     }
 
@@ -154,7 +155,7 @@ class BookingTomcatTests {
     @Test
     void oversizedSelectionLeavesDatabaseUnchanged() {
         var oversized = LongStream.rangeClosed(1, CAPACITY + 1).boxed().toList();
-        assertThatThrownBy(() -> bookings.create(VIEWER, 1, oversized, UUID.randomUUID()))
+        assertThatThrownBy(() -> bookings.create(VIEWER, 1, oversized, UUID.randomUUID(), 0L))
                 .isInstanceOf(InputValidationException.class);
         assertNoBooking();
     }
@@ -176,7 +177,7 @@ class BookingTomcatTests {
                 """);
         try {
             List<Long> selected = LongStream.rangeClosed(1, 1100).boxed().toList();
-            assertThatThrownBy(() -> bookings.create(VIEWER, 1, selected, UUID.randomUUID()))
+            assertThatThrownBy(() -> bookings.create(VIEWER, 1, selected, UUID.randomUUID(), 0L))
                     .isInstanceOf(DataAccessException.class)
                     .hasStackTraceContaining("failure after first assignment batch");
             assertNoBooking();
@@ -386,7 +387,7 @@ class BookingTomcatTests {
     }
 
     private String formPrefix(UUID key) throws Exception {
-        return "operationId=" + key + "&_csrf=" + csrf(SEATS);
+        return "operationId=" + key + "&expectedVersion=0&_csrf=" + csrf(SEATS);
     }
 
     private String csrf(String page) throws Exception {
