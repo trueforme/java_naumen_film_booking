@@ -9,9 +9,14 @@ import org.springframework.data.repository.query.Param;
 
 import ru.kinobroni.domain.Movie;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface MovieRepository extends JpaRepository<Movie, Long> {
+
+    List<Movie> findAllByPublishedTrueOrderByTitleAscIdAsc();
+
+    Optional<Movie> findByIdAndPublishedTrue(long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Movie m where m.id = :id")

@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 import ru.kinobroni.domain.Screening;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +32,16 @@ public interface ScreeningRepository extends JpaRepository<Screening, Long> {
 
     @EntityGraph(attributePaths = {"movie", "hall"})
     Optional<Screening> findByIdAndMoviePublishedTrue(long id);
+
+    @Query(
+            """
+            select s from Screening s join fetch s.hall
+            where s.movie.id = :movieId and s.status = ru.kinobroni.domain.ScreeningStatus.SCHEDULED
+                and s.startsAt >= :earliestStart
+            order by s.startsAt, s.id
+            """)
+    List<Screening> findScheduleCandidates(
+            @Param("movieId") long movieId, @Param("earliestStart") Instant earliestStart);
 
     boolean existsByHallId(long hallId);
 
