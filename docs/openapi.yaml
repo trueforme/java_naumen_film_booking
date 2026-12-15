@@ -7,16 +7,19 @@ info:
     Сессия создаётся при входе через веб-форму `/login` и передаётся в cookie `JSESSIONID`.
     Вход через форму не является частью REST API.
 
-    Для `POST`, `PUT` и `DELETE` вместе с cookie передаётся токен текущей сессии
-    из скрытого поля `_csrf` защищённой веб-формы, в заголовке `X-CSRF-TOKEN`.
-    CSRF-токен не заменяет аутентификацию. Spring Security также принимает
-    параметр формы `_csrf`. Для `GET` токен не требуется.
+    Для `POST`, `PUT` и `DELETE` вместе с cookie нужен действительный CSRF-токен
+    текущей сессии из скрытого поля `_csrf` защищённой веб-формы.
+    Для JSON-запросов рекомендуется заголовок `X-CSRF-TOKEN`. Если заголовок
+    отсутствует, Spring Security читает `_csrf` из параметров запроса (строки
+    запроса или данных формы, если они доступны как параметры). Поле `_csrf`
+    в JSON не проверяется. CSRF-токен не заменяет аутентификацию; для `GET` он не нужен.
 
     Без аутентификации API возвращает `401` без перенаправления на страницу входа.
     Для изменяющего запроса проверка CSRF может отклонить запрос до проверки доступа:
     отсутствующий или неверный токен приводит к `403` даже для гостя.
 servers:
-  - url: /
+  - url: http://localhost:8080
+    description: Локальное приложение. Для другого развёртывания базовый URL меняется в клиенте.
 security:
   - SessionCookie: []
 tags:
@@ -359,7 +362,13 @@ paths:
       tags: [Сеансы]
       operationId: cancelScreening
       summary: Отменить сеанс
-      description: Уже отменённый сеанс можно отменить повторно. Начавшийся неотменённый сеанс даёт `409`.
+      description: |
+        В той же транзакции отменяются действующие бронирования сеанса и освобождаются
+        текущие назначения мест. История бронирований и их позиций сохраняется.
+        Каждый пользователь с отменённым в этой операции бронированием получает одно
+        внутрисистемное уведомление, даже если у него было несколько бронирований.
+        Повторная отмена возвращает `204` без новых уведомлений.
+        Начавшийся неотменённый сеанс даёт `409`.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -463,7 +472,12 @@ paths:
       tags: [Отчёты]
       operationId: downloadReport
       summary: Скачать готовый CSV-отчёт
-      description: В CSV одна строка на каждое место бронирования с зафиксированной ценой.
+      description: |
+        В CSV одна строка на каждое место бронирования с зафиксированной ценой.
+        `Accept: text/csv` не гарантирует JSON-тело при ошибке. Например,
+        `Accept: text/csv, application/json` позволяет принять CSV при успехе и JSON,
+        если обработчик ошибки его возвращает. Для отказов фильтра Spring Security
+        наличие и формат тела не гарантированы.
       responses:
         '200':
           description: Файл CSV в UTF-8.
@@ -518,8 +532,10 @@ components:
     CsrfToken:
       name: X-CSRF-TOKEN
       in: header
-      required: true
-      description: Токен текущей сессии из веб-формы. Альтернатива на уровне Spring Security — параметр формы `_csrf`.
+      required: false
+      description: >-
+        Рекомендуемый способ передачи обязательного CSRF-токена для JSON-запросов.
+        Если заголовок отсутствует, Spring Security проверяет параметр запроса `_csrf`.
       schema: {type: string}
   headers:
     HallLocation:
@@ -563,11 +579,12 @@ components:
       description: Запрос отклонён фильтром Spring Security из-за роли или CSRF. Формат тела не гарантирован.
     ForbiddenWithServiceCheck:
       description: |
-        Фильтр Spring Security отклонил запрос из-за роли или CSRF (формат тела не гарантирован),
-        либо проверка прав внутри сервиса вернула JSON `AdminError`.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/AdminError'}
+        До контроллера: фильтр Spring Security отклонил запрос из-за роли или CSRF.
+        Наличие и формат тела такого отказа не гарантированы.
+
+        После входа в контроллер: сервис повторно проверил права и отказал.
+        Обработчик ошибок API формирует `AdminError` (поля `status` и `message`),
+        который сериализуется в JSON, если запрос допускает `application/json`.
     NotFound:
       description: Ресурс не найден.
       content:
@@ -773,10 +790,15 @@ components:
     ReportRequest:
       type: object
       required: [from, to]
-      description: Обе даты включительно в UTC. `to` не раньше `from`; разность дат не больше 366 дней.
+      description: |
+        От `from` до `to` включительно в UTC — не более 366 календарных дней.
+        `from` не позже `to`, а разность `to − from` не больше 365 дней.
+      example:
+        from: '2030-01-01'
+        to: '2031-01-01'
       properties:
-        from: {type: string, format: date, example: '2030-01-01'}
-        to: {type: string, format: date, example: '2030-01-31'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
     Report:
       type: object
       required: [id, requestedBy, from, to, status, createdAt, completedAt, sizeBytes]
