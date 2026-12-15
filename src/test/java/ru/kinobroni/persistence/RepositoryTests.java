@@ -210,6 +210,8 @@ class RepositoryTests extends DatabaseTestSupport {
                 .extracting(Notification::getMessage)
                 .containsExactly("Свой сеанс отменён");
         assertThat(notifications.countByUser_LoginAndReadAtIsNull("viewer")).isOne();
+        assertThat(notifications.findByIdAndUser_Login(own.getId(), "viewer")).isPresent();
+        assertThat(notifications.findByIdAndUser_Login(foreign.getId(), "viewer")).isEmpty();
 
         Instant readAt = Instant.parse("2029-12-01T12:00:00Z");
         assertThat(notifications.markAllRead("viewer", readAt)).isOne();
