@@ -5,6 +5,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import ru.kinobroni.service.ReportNotReadyException;
 import ru.kinobroni.service.ReportService;
 import ru.kinobroni.service.dto.ReportFile;
 import ru.kinobroni.service.dto.ReportView;
+import ru.kinobroni.web.AdminError;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
@@ -40,9 +43,16 @@ public class AdminReportApiController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public ReportView generate(@RequestBody ReportRequest request, Principal principal) {
-        return reports.generateBookingReport(principal.getName(), request.from(), request.to());
+        return reports.enqueueBookingReport(principal.getName(), request.from(), request.to());
+    }
+
+    @ExceptionHandler(ReportNotReadyException.class)
+    ResponseEntity<AdminError> reportNotReady(ReportNotReadyException error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new AdminError(HttpStatus.CONFLICT.value(), error.getMessage()));
     }
 
     @GetMapping("/{id}/download")

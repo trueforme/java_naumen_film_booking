@@ -8,10 +8,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.time.Instant;
-import java.util.Map;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.time.Instant;
+import java.util.Map;
 
 /** Сохранённый CSV-отчёт и параметры его формирования. */
 @Entity
@@ -32,6 +34,9 @@ public class Report extends BaseEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "started_at")
+    private Instant startedAt;
 
     @Column(name = "completed_at")
     private Instant completedAt;
@@ -69,6 +74,10 @@ public class Report extends BaseEntity {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
     }
 
     public Instant getCompletedAt() {

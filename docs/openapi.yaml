@@ -432,8 +432,10 @@ paths:
     post:
       tags: [Отчёты]
       operationId: generateReport
-      summary: Синхронно сформировать CSV-отчёт по бронированиям
-      description: Период применяется ко времени создания бронирований. Успешный ответ возвращает уже готовый отчёт.
+      summary: Поставить CSV-отчёт по бронированиям в очередь
+      description: |
+        Период применяется ко времени создания бронирований. CSV формируется в фоне.
+        Ответ содержит снимок принятого запроса, а текущий статус доступен в истории отчётов.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -442,8 +444,8 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/ReportRequest'}
       responses:
-        '201':
-          description: Отчёт сформирован и готов к скачиванию.
+        '202':
+          description: Отчёт принят в очередь. В снимке `completedAt` равен `null`, `sizeBytes` равен 0.
           content:
             application/json:
               schema:
@@ -451,8 +453,9 @@ paths:
                   - $ref: '#/components/schemas/Report'
                   - type: object
                     properties:
-                      status: {type: string, enum: [READY]}
-                      completedAt: {type: string, format: date-time}
+                      status: {type: string, enum: [PENDING]}
+                      completedAt: {type: string, format: date-time, nullable: true, enum: [null]}
+                      sizeBytes: {type: integer, format: int32, enum: [0]}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
@@ -467,8 +470,8 @@ paths:
       summary: Скачать готовый CSV-отчёт
       description: |
         Одна строка CSV на забронированное место с зафиксированной ценой.
-        `Accept: text/csv, application/json` допускает CSV при успехе и JSON при ошибке,
-        если сервер его возвращает. С одним `text/csv` JSON не гарантирован.
+        Для неготового отчёта ответ `409` содержит JSON даже при `Accept: text/csv`.
+        `Accept: text/csv, application/json` также допускает JSON при других ошибках.
       responses:
         '200':
           description: Файл CSV в UTF-8.
@@ -491,7 +494,7 @@ paths:
         '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          description: Отчёт не готов или сохранён без CSV.
+          description: Отчёт в очереди (`PENDING`), формируется (`PROCESSING`), завершился ошибкой (`FAILED`) или сохранён без CSV. Файл не выдаётся.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminError'}
@@ -800,9 +803,15 @@ components:
         status:
           type: string
           enum: [PENDING, PROCESSING, READY, FAILED]
-          description: Допустимые значения сохранённой записи. Синхронное создание возвращает только `READY`.
+          description: |
+            `PENDING` — в очереди; `PROCESSING` — формируется;
+            `READY` — доступен для скачивания; `FAILED` — не удалось сформировать.
         createdAt: {type: string, format: date-time}
-        completedAt: {type: string, format: date-time, nullable: true}
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Время завершения для `READY` и `FAILED`; `null`, пока отчёт в очереди или формируется.
         sizeBytes:
           type: integer
           format: int32
