@@ -19,6 +19,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+/** Отображает схему сеанса и принимает запросы на бронирование мест. */
 @Controller
 @RequestMapping("/screenings/{screeningId}/seats")
 public class ScreeningSeatsController {

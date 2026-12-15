@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
+/** Хранит позиции бронирований и предоставляет агрегаты для отчётности. */
 public interface BookingItemRepository extends JpaRepository<BookingItem, Long> {
 
     @Query(
@@ -50,6 +51,7 @@ public interface BookingItemRepository extends JpaRepository<BookingItem, Long> 
             """)
     List<BookingTotalsRepository> findTotals(@Param("bookingIds") Collection<Long> bookingIds);
 
+    /** Проекция суммы и числа мест для одной брони. */
     interface BookingTotalsRepository {
         long getBookingId();
 

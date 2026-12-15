@@ -24,6 +24,7 @@ import ru.kinobroni.web.AdminError;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 
+/** REST API постановки отчётов в очередь и получения готовых файлов. */
 @RestController
 @RequestMapping("/api/admin/reports")
 public class AdminReportApiController {

@@ -17,6 +17,7 @@ import ru.kinobroni.service.BookingService;
 import java.security.Principal;
 import java.util.Map;
 
+/** Отображает историю и детали бронирований текущего пользователя. */
 @Controller
 @RequestMapping("/account/bookings")
 public class AccountBookingController {

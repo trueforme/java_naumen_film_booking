@@ -64,6 +64,8 @@ class ArchitectureTest {
             classes()
                     .that()
                     .resideInAPackage("..repository..")
+                    .and()
+                    .doNotHaveSimpleName("package-info")
                     .should()
                     .beInterfaces()
                     .andShould()

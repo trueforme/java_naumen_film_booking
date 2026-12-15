@@ -4,6 +4,12 @@ import ru.kinobroni.domain.Report;
 
 import java.time.LocalDate;
 
+/**
+ * Проверенный включительный период формирования отчёта.
+ *
+ * @param from начальная дата периода включительно
+ * @param to конечная дата периода включительно
+ */
 record ReportPeriod(LocalDate from, LocalDate to) {
 
     static ReportPeriod read(Report report) {

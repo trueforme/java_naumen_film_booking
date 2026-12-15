@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 
+/** Содержит единый формат отображения времени сеанса в часовом поясе UTC. */
 public final class ScreeningTimeFormat {
 
     public static final DateTimeFormatter UTC =

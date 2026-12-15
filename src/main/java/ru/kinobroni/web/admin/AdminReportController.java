@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 
+/** Обслуживает страницы постановки отчётов в очередь и скачивания результата. */
 @Controller
 @RequestMapping("/admin/reports")
 public class AdminReportController {

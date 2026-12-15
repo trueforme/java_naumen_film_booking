@@ -12,6 +12,7 @@ import ru.kinobroni.domain.Notification;
 import java.time.Instant;
 import java.util.Optional;
 
+/** Хранит пользовательские уведомления и управляет отметками о прочтении. */
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
     Page<Notification> findAllByUser_Login(String login, Pageable pageable);

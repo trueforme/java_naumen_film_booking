@@ -31,6 +31,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Map;
 
+/** Обслуживает административные HTML-формы управления расписанием сеансов. */
 @Controller
 @RequestMapping("/admin/screenings")
 public class AdminScreeningController {

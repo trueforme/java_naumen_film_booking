@@ -12,6 +12,7 @@ import ru.kinobroni.service.dto.NotificationView;
 
 import java.time.Clock;
 
+/** Выдаёт уведомления пользователя и управляет их состоянием прочтения. */
 @Service
 public class NotificationService {
 

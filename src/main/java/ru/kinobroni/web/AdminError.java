@@ -29,6 +29,12 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.regex.Pattern;
 
+/**
+ * Унифицированное тело ошибки административного API.
+ *
+ * @param status текущее состояние
+ * @param message текст сообщения
+ */
 public record AdminError(int status, String message) {
 
     private static final Logger LOG = LoggerFactory.getLogger(AdminError.class);

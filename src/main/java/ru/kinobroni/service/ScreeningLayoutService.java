@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Формирует пользовательскую схему мест сеанса с признаком доступности. */
 @Service
 public class ScreeningLayoutService {
 

@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
+/** Добавляет общие атрибуты и обработку ошибок на административных страницах. */
 @ControllerAdvice(basePackageClasses = AdminHomeController.class)
 public class AdminPageAdvice {
 

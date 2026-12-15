@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
+/** Ограничивает число мест, принимаемых формой бронирования. */
 @Configuration(proxyBeanMethods = false)
 public class BookingFormConfiguration {
 

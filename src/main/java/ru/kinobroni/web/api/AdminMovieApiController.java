@@ -16,6 +16,7 @@ import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.dto.MovieDraft;
 import ru.kinobroni.service.dto.MovieView;
 
+/** REST API создания, изменения и публикации фильмов. */
 @RestController
 @RequestMapping("/api/admin/movies")
 public class AdminMovieApiController {
@@ -62,5 +63,10 @@ public class AdminMovieApiController {
         return adminMovieService.setPublished(id, request.published());
     }
 
+    /**
+     * Запрос на изменение публикации фильма.
+     *
+     * @param published признак публикации
+     */
     public record PublicationRequest(Boolean published) {}
 }

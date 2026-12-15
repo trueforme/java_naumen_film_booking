@@ -37,6 +37,25 @@ docker compose up -d --wait db
 
 Остановить PostgreSQL с сохранением данных: `docker compose stop db`.
 
+## Документация через JavaDoc
+
+Собирается в target/reports/apidocs/index.html
+
+Проверить на Windows:
+```
+Invoke-Item .\target\reports\apidocs\index.html
+```
+
+macOS:
+```
+open ./target/reports/apidocs/index.html
+```
+
+Linux:
+```
+xdg-open ./target/reports/apidocs/index.html
+```
+
 ## Проверки
 
 PowerShell: `.\mvnw.cmd test`; macOS и Linux: `./mvnw test`.

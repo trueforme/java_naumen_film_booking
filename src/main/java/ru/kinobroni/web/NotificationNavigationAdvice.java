@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 
 import ru.kinobroni.service.NotificationService;
 
+/** Добавляет в навигацию число непрочитанных уведомлений текущего пользователя. */
 @ControllerAdvice
 public class NotificationNavigationAdvice {
 

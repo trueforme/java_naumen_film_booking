@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/** Интегрирует JavaMelody с безопасностью и жизненным циклом веб-приложения. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "javamelody", name = "enabled", matchIfMissing = true)
 class MonitoringConfiguration {
@@ -84,6 +85,7 @@ class MonitoringConfiguration {
         return registration;
     }
 
+    /** Адаптирует фильтр JavaMelody к жизненному циклу встроенного Tomcat. */
     private static final class TomcatMonitoringFilter implements Filter {
         private AggregateMonitoringFilter delegate;
 
@@ -124,6 +126,12 @@ class MonitoringConfiguration {
         }
     }
 
+    /**
+     * Хранит исходную конфигурацию фильтра и каталог временных данных мониторинга.
+     *
+     * @param config исходная конфигурация фильтра
+     * @param storage каталог временных данных мониторинга
+     */
     private record MonitoringFilterConfig(FilterConfig config, Path storage)
             implements FilterConfig {
         @Override
@@ -153,6 +161,7 @@ class MonitoringConfiguration {
         }
     }
 
+    /** Объединяет несколько HTTP-запросов одной операции в одно измерение. */
     private static final class AggregateMonitoringFilter extends MonitoringFilter {
         private final Path storage;
 
@@ -277,6 +286,7 @@ class MonitoringConfiguration {
         }
     }
 
+    /** Обёртка ответа, сохраняющая итоговый HTTP-статус агрегированной операции. */
     private static final class AggregateResponse extends CounterServletResponseWrapper {
         private Throwable failure;
 

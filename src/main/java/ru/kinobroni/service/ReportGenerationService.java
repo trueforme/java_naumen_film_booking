@@ -17,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 
+/** Забирает задания из очереди и сохраняет сформированные CSV-отчёты. */
 @Service
 public class ReportGenerationService {
 

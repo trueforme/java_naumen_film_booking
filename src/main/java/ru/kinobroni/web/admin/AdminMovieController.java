@@ -20,6 +20,7 @@ import ru.kinobroni.service.dto.MovieView;
 
 import java.math.BigDecimal;
 
+/** Обслуживает административные HTML-формы управления фильмами. */
 @Controller
 @RequestMapping("/admin/movies")
 public class AdminMovieController {
