@@ -1,0 +1,809 @@
+openapi: 3.0.3
+info:
+  title: КиноБрони — административный REST API
+  version: 1.0.0
+  description: |
+    Все операции требуют сессию Spring Security с ролью `ADMIN`.
+    Сессия создаётся при входе через веб-форму `/login` и передаётся в cookie `JSESSIONID`.
+    Вход через форму не является частью REST API.
+
+    Для `POST`, `PUT` и `DELETE` вместе с cookie передаётся токен текущей сессии
+    из скрытого поля `_csrf` защищённой веб-формы, в заголовке `X-CSRF-TOKEN`.
+    CSRF-токен не заменяет аутентификацию. Spring Security также принимает
+    параметр формы `_csrf`. Для `GET` токен не требуется.
+
+    Без аутентификации API возвращает `401` без перенаправления на страницу входа.
+    Для изменяющего запроса проверка CSRF может отклонить запрос до проверки доступа:
+    отсутствующий или неверный токен приводит к `403` даже для гостя.
+servers:
+  - url: /
+security:
+  - SessionCookie: []
+tags:
+  - name: Залы
+  - name: Фильмы
+  - name: Сеансы
+  - name: Бронирования
+  - name: Отчёты
+paths:
+  /api/admin/halls:
+    get:
+      tags: [Залы]
+      operationId: listHalls
+      summary: Получить список залов без пагинации
+      parameters:
+        - name: includeArchived
+          in: query
+          description: Включить архивные залы.
+          schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Список залов.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/HallSummary'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Залы]
+      operationId: createHall
+      summary: Создать зал и его схему мест
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody: {$ref: '#/components/requestBodies/HallLayout'}
+      responses:
+        '201':
+          description: Зал создан.
+          headers:
+            Location: {$ref: '#/components/headers/HallLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HallLayout'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/halls/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Залы]
+      operationId: getHall
+      summary: Получить схему зала, в том числе архивного
+      responses:
+        '200': {$ref: '#/components/responses/HallLayout'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    put:
+      tags: [Залы]
+      operationId: updateHall
+      summary: Изменить название и схему зала
+      description: Архивный зал или зал, для которого уже созданы сеансы, редактировать нельзя.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody: {$ref: '#/components/requestBodies/HallLayout'}
+      responses:
+        '200': {$ref: '#/components/responses/HallLayout'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      tags: [Залы]
+      operationId: archiveHall
+      summary: Архивировать зал без удаления истории
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Зал архивирован или уже был в архиве. Тело отсутствует.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/halls/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Залы]
+      operationId: restoreHall
+      summary: Восстановить зал из архива
+      description: Восстановление не снимает запрет редактирования при наличии сеансов.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Зал активен.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HallSummary'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/movies:
+    get:
+      tags: [Фильмы]
+      operationId: listMovies
+      summary: Получить страницу фильмов, включая неопубликованные
+      description: Сортировка по названию, затем по идентификатору, по возрастанию.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница фильмов.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MoviePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Фильмы]
+      operationId: createMovie
+      summary: Создать фильм
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/MovieDetailsRequest'
+                - type: object
+                  properties:
+                    published:
+                      type: boolean
+                      nullable: true
+                      default: false
+                      description: При отсутствии поля или значении null фильм остаётся неопубликованным.
+      responses:
+        '201':
+          description: Фильм создан.
+          headers:
+            Location: {$ref: '#/components/headers/ResourceLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Movie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/movies/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Фильмы]
+      operationId: getMovie
+      summary: Получить данные фильма
+      responses:
+        '200': {$ref: '#/components/responses/Movie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    put:
+      tags: [Фильмы]
+      operationId: updateMovie
+      summary: Изменить данные фильма
+      description: Поле `published` не меняет состояние публикации в этой операции.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MovieDetailsRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/Movie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/movies/{id}/publication:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Фильмы]
+      operationId: setMoviePublication
+      summary: Опубликовать фильм или снять его с публикации
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [published]
+              properties:
+                published: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Movie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/screenings:
+    get:
+      tags: [Сеансы]
+      operationId: listScreenings
+      summary: Получить страницу сеансов
+      description: Сортировка по времени начала, затем по идентификатору, по возрастанию.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница сеансов.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScreeningPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Сеансы]
+      operationId: createScreening
+      summary: Создать сеанс
+      description: |
+        Начало должно быть в будущем; время окончания рассчитывается по длительности фильма.
+        Неизвестный фильм даёт `400`, неизвестный зал — `404`. Архивный зал,
+        зал без мест или пересечение с другим сеансом в зале дают `409`.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ScreeningScheduleRequest'
+                - type: object
+                  required: [movieId]
+                  properties:
+                    movieId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '201':
+          description: Сеанс создан.
+          headers:
+            Location: {$ref: '#/components/headers/ResourceLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Screening'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/screenings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Сеансы]
+      operationId: getScreening
+      summary: Получить данные сеанса и его текущую версию
+      responses:
+        '200': {$ref: '#/components/responses/Screening'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    put:
+      tags: [Сеансы]
+      operationId: updateScreening
+      summary: Изменить зал, время начала или цену сеанса
+      description: |
+        Фильм не меняется. В `expectedVersion` передаётся `version` из ответа `GET`.
+        Отсутствующая или отрицательная версия, неизвестный новый зал либо перенос
+        на время не в будущем дают `400`; неизвестный сеанс даёт `404`.
+        Устаревшая версия, начавшийся или отменённый сеанс, наличие бронирований,
+        пересечение сеансов и перенос в архивный зал или зал без мест дают `409`.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ScreeningScheduleRequest'
+                - type: object
+                  required: [expectedVersion]
+                  properties:
+                    expectedVersion: {type: integer, format: int64, minimum: 0}
+            example:
+              hallId: 2
+              startsAt: '2099-01-01T18:30:00+03:00'
+              price: 350.50
+              expectedVersion: 0
+      responses:
+        '200': {$ref: '#/components/responses/Screening'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/screenings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Сеансы]
+      operationId: cancelScreening
+      summary: Отменить сеанс
+      description: Уже отменённый сеанс можно отменить повторно. Начавшийся неотменённый сеанс даёт `409`.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Сеанс отменён или уже был отменён. Тело отсутствует.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/bookings:
+    get:
+      tags: [Бронирования]
+      operationId: listBookings
+      summary: Получить страницу бронирований
+      description: Сортировка по времени создания, затем по идентификатору, по убыванию.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница бронирований.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BookingPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Бронирования]
+      operationId: getBooking
+      summary: Получить детали бронирования по числовому идентификатору
+      responses:
+        '200':
+          description: Бронирование с историческими местами и ценами.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booking'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/reports:
+    get:
+      tags: [Отчёты]
+      operationId: listReports
+      summary: Получить историю CSV-отчётов всех администраторов
+      description: Сортировка по времени создания, затем по идентификатору, по убыванию.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница отчётов.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Отчёты]
+      operationId: generateReport
+      summary: Синхронно сформировать CSV-отчёт по бронированиям
+      description: Период применяется ко времени создания бронирований. Успешный ответ возвращает уже готовый отчёт.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportRequest'}
+      responses:
+        '201':
+          description: Отчёт сформирован и готов к скачиванию.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Report'
+                  - type: object
+                    properties:
+                      status: {type: string, enum: [READY]}
+                      completedAt: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/admin/reports/{id}/download:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Отчёты]
+      operationId: downloadReport
+      summary: Скачать готовый CSV-отчёт
+      description: В CSV одна строка на каждое место бронирования с зафиксированной ценой.
+      responses:
+        '200':
+          description: Файл CSV в UTF-8.
+          headers:
+            Content-Disposition:
+              required: true
+              description: >-
+                `attachment` с именем `bookings-<from>-<to>.csv`;
+                заголовок формируется с кодировкой UTF-8.
+              schema: {type: string}
+            Content-Length:
+              required: true
+              description: Размер CSV в байтах.
+              schema: {type: integer, format: int64, minimum: 0}
+          content:
+            'text/csv;charset=UTF-8':
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: Отчёт не готов или сохранён без CSV.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminError'}
+        '500': {$ref: '#/components/responses/InternalError'}
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Идентификатор сессии Spring Security после входа администратора через веб-форму.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Числовой идентификатор ресурса.
+      schema: {type: integer, format: int64}
+    Page:
+      name: page
+      in: query
+      description: Номер страницы с нуля. Произведение `page * size` не должно превышать 2147483647.
+      schema: {type: integer, format: int32, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      description: Число элементов на странице.
+      schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20}
+    CsrfToken:
+      name: X-CSRF-TOKEN
+      in: header
+      required: true
+      description: Токен текущей сессии из веб-формы. Альтернатива на уровне Spring Security — параметр формы `_csrf`.
+      schema: {type: string}
+  headers:
+    HallLocation:
+      required: true
+      description: Относительный URI созданного зала.
+      schema: {type: string, format: uri-reference, example: /api/admin/halls/1}
+    ResourceLocation:
+      required: true
+      description: Абсолютный URI созданного ресурса, построенный на основе URI запроса.
+      schema: {type: string, format: uri}
+  requestBodies:
+    HallLayout:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/HallRequest'}
+  responses:
+    HallLayout:
+      description: Зал и его схема мест.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/HallLayout'}
+    Movie:
+      description: Данные фильма.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Movie'}
+    Screening:
+      description: Данные сеанса с текущей версией.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Screening'}
+    BadRequest:
+      description: Некорректные параметры, нечитаемое тело или ошибка валидации.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+    Unauthorized:
+      description: Аутентификация отсутствует. Без тела и без перенаправления на страницу входа.
+    Forbidden:
+      description: Запрос отклонён фильтром Spring Security из-за роли или CSRF. Формат тела не гарантирован.
+    ForbiddenWithServiceCheck:
+      description: |
+        Фильтр Spring Security отклонил запрос из-за роли или CSRF (формат тела не гарантирован),
+        либо проверка прав внутри сервиса вернула JSON `AdminError`.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+    NotFound:
+      description: Ресурс не найден.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+    Conflict:
+      description: Операция несовместима с текущим состоянием ресурса или версией сеанса.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+    UnsupportedMediaType:
+      description: Неподдерживаемый тип содержимого запроса.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+    InternalError:
+      description: Непредвиденная ошибка при обработке запроса контроллером.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AdminError'}
+  schemas:
+    AdminError:
+      type: object
+      required: [status, message]
+      properties:
+        status: {type: integer, format: int32}
+        message: {type: string}
+    PageMetadata:
+      type: object
+      required: [number, size, totalElements, totalPages]
+      properties:
+        number: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, minimum: 1, maximum: 100}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, format: int32, minimum: 0}
+    HallRequest:
+      type: object
+      required: [name, seatsPerRow]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Непустое название, до 100 символов после удаления крайних пробелов.
+        seatsPerRow:
+          type: array
+          description: Число мест в каждом ряду по порядку, начиная с первого.
+          minItems: 1
+          maxItems: 100
+          items: {type: integer, format: int32, minimum: 1, maximum: 100}
+    HallSummary:
+      type: object
+      required: [id, name, archived, editingLocked]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        archived: {type: boolean}
+        editingLocked:
+          type: boolean
+          description: Зал нельзя редактировать из-за архивации или наличия сеансов.
+    HallLayout:
+      type: object
+      required: [hall, rows]
+      properties:
+        hall: {$ref: '#/components/schemas/HallSummary'}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [number, seats]
+            properties:
+              number: {type: integer, format: int32}
+              seats:
+                type: array
+                items:
+                  type: object
+                  required: [id, number]
+                  properties:
+                    id: {type: integer, format: int64}
+                    number: {type: integer, format: int32}
+    MovieDetailsRequest:
+      type: object
+      required: [title, description, genre, durationMinutes, ageRating]
+      description: Текстовые поля не могут быть пустыми, состоять только из пробелов или содержать нулевой символ.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: До 255 символов после удаления крайних пробелов.
+        description: {type: string, minLength: 1}
+        genre:
+          type: string
+          minLength: 1
+          description: До 100 символов после удаления крайних пробелов.
+        durationMinutes: {type: integer, format: int32, minimum: 1, maximum: 2147483647}
+        ageRating: {type: integer, format: int32, minimum: 0, maximum: 2147483647}
+    Movie:
+      allOf:
+        - $ref: '#/components/schemas/MovieDetailsRequest'
+        - type: object
+          required: [id, published]
+          properties:
+            id: {type: integer, format: int64}
+            published: {type: boolean}
+    MoviePage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/Movie'}
+    ScreeningScheduleRequest:
+      type: object
+      required: [hallId, startsAt, price]
+      properties:
+        hallId: {type: integer, format: int64, minimum: 1}
+        startsAt:
+          type: string
+          format: date-time
+          description: >-
+            ISO 8601 со смещением или `Z`, с точностью до микросекунд.
+            В UTC начало и рассчитанное окончание должны быть в пределах 0001–9999 годов.
+          example: '2099-01-01T15:30:00Z'
+        price:
+          type: number
+          minimum: 0
+          maximum: 9999999999.99
+          multipleOf: 0.01
+          description: Цена с точностью до копейки.
+    ScreeningStatus:
+      type: string
+      enum: [SCHEDULED, CANCELLED]
+    Screening:
+      type: object
+      required: [id, movieId, movieTitle, hallId, hallName, startsAt, endsAt, price, status, version]
+      properties:
+        id: {type: integer, format: int64}
+        movieId: {type: integer, format: int64}
+        movieTitle: {type: string}
+        hallId: {type: integer, format: int64}
+        hallName: {type: string}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+        price: {type: number}
+        status: {$ref: '#/components/schemas/ScreeningStatus'}
+        version: {type: integer, format: int64, minimum: 0}
+    ScreeningPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/Screening'}
+    Booking:
+      type: object
+      required: [id, number, status, createdAt, cancelledAt, cancellationReason, user, screening, seats, totalPrice]
+      properties:
+        id: {type: integer, format: int64}
+        number: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE, CANCELLED]}
+        createdAt: {type: string, format: date-time}
+        cancelledAt: {type: string, format: date-time, nullable: true}
+        cancellationReason: {type: string, nullable: true}
+        user:
+          type: object
+          required: [id, login]
+          properties:
+            id: {type: integer, format: int64}
+            login: {type: string}
+        screening:
+          type: object
+          required: [id, movieTitle, hallName, startsAt, endsAt, status]
+          properties:
+            id: {type: integer, format: int64}
+            movieTitle: {type: string}
+            hallName: {type: string}
+            startsAt: {type: string, format: date-time}
+            endsAt: {type: string, format: date-time}
+            status: {$ref: '#/components/schemas/ScreeningStatus'}
+        seats:
+          type: array
+          items:
+            type: object
+            required: [seatId, rowNumber, seatNumber, price]
+            properties:
+              seatId: {type: integer, format: int64}
+              rowNumber: {type: integer, format: int32}
+              seatNumber: {type: integer, format: int32}
+              price: {type: number}
+        totalPrice: {type: number}
+    BookingPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/Booking'}
+    ReportRequest:
+      type: object
+      required: [from, to]
+      description: Обе даты включительно в UTC. `to` не раньше `from`; разность дат не больше 366 дней.
+      properties:
+        from: {type: string, format: date, example: '2030-01-01'}
+        to: {type: string, format: date, example: '2030-01-31'}
+    Report:
+      type: object
+      required: [id, requestedBy, from, to, status, createdAt, completedAt, sizeBytes]
+      properties:
+        id: {type: integer, format: int64}
+        requestedBy:
+          type: string
+          description: Логин администратора, запросившего отчёт.
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, READY, FAILED]
+          description: Допустимые значения сохранённой записи. Синхронное создание возвращает только `READY`.
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+        sizeBytes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Размер CSV в байтах, либо 0, если CSV не сохранён.
+    ReportPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/Report'}
