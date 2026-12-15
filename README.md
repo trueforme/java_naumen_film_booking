@@ -97,6 +97,8 @@ JavaMelody: `/admin/monitoring` (только `ADMIN`, метрики в фор�
 
 ## Административный API
 
+[Спецификация OpenAPI](docs/openapi.yaml).
+
 | Метод | Путь | Действие |
 | --- | --- | --- |
 | GET | `/api/admin/halls?includeArchived=false` | Список залов |
