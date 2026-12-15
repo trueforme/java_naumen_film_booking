@@ -20,6 +20,7 @@ import ru.kinobroni.service.InputValidationException;
 import ru.kinobroni.service.MovieNotFoundException;
 import ru.kinobroni.service.ReportNotFoundException;
 import ru.kinobroni.service.ReportNotReadyException;
+import ru.kinobroni.service.ReportQueueFullException;
 import ru.kinobroni.service.ScreeningConflictException;
 import ru.kinobroni.service.ScreeningNotFoundException;
 
@@ -52,6 +53,9 @@ public record AdminError(int status, String message) {
                 || error instanceof ScreeningConflictException
                 || error instanceof ReportNotReadyException) {
             return new AdminError(409, error.getMessage());
+        }
+        if (error instanceof ReportQueueFullException) {
+            return new AdminError(503, error.getMessage());
         }
         if (error instanceof HttpMediaTypeNotSupportedException) {
             return new AdminError(415, "Неподдерживаемый тип содержимого запроса");

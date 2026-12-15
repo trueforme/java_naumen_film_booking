@@ -22,6 +22,7 @@ import ru.kinobroni.repository.BookingItemRepository;
 import ru.kinobroni.repository.BookingRepository;
 import ru.kinobroni.repository.NotificationRepository;
 import ru.kinobroni.repository.ReportRepository;
+import ru.kinobroni.repository.ReportRepository.ReportMetadataRepository;
 import ru.kinobroni.repository.ScreeningRepository;
 import ru.kinobroni.repository.ScreeningSeatRepository;
 import ru.kinobroni.repository.UserRepository;
@@ -143,13 +144,13 @@ class RepositoryTests extends DatabaseTestSupport {
         reports.saveAndFlush(report);
         entityManager.clear();
 
-        Report loaded = reports.findWithRequestedByById(report.getId()).orElseThrow();
+        Report loaded = reports.findDownloadableById(report.getId()).orElseThrow();
         assertThat(loaded.getParameters()).containsEntry("format", "csv");
         assertThat(loaded.getContent()).containsExactly(csv);
         assertThat(loaded.getCreatedAt()).isEqualTo(report.getCreatedAt());
         assertThat(loaded.getRequestedBy().getId()).isEqualTo(userId);
-        assertThat(reports.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 20)))
-                .extracting(Report::getId)
+        assertThat(reports.findMetadata(PageRequest.of(0, 20)))
+                .extracting(ReportMetadataRepository::getId)
                 .containsExactly(report.getId());
     }
 

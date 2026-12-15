@@ -55,9 +55,8 @@ public class AdminReportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             Principal principal,
             RedirectAttributes redirect) {
-        ReportView report = reports.generateBookingReport(principal.getName(), from, to);
-        redirect.addFlashAttribute("successMessage", "CSV-отчёт сформирован");
-        redirect.addAttribute("generated", report.id());
+        ReportView report = reports.enqueueBookingReport(principal.getName(), from, to);
+        redirect.addFlashAttribute("queuedReportId", report.id());
         return "redirect:/admin/reports";
     }
 

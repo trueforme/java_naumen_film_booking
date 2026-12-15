@@ -8,6 +8,7 @@
     <h1 class="h2">CSV-отчёты по бронированиям</h1>
     <p class="text-body-secondary">
         В отчёт входят бронирования, созданные за выбранные даты. Время в файле указано в UTC.
+        CSV отражает данные на момент формирования, а не постановки в очередь.
     </p>
 
     <form class="card card-body shadow-sm mb-4" th:action="@{/admin/reports}" method="post">
@@ -29,7 +30,11 @@
         <div class="form-text mt-2">Максимальный период — 366 дней.</div>
     </form>
 
-    <h2 class="h4">Сформированные отчёты</h2>
+    <div th:if="${queuedReportId != null}" class="alert alert-info" role="status"
+         th:text="${'Отчёт №' + queuedReportId + ' поставлен в очередь.'}"></div>
+
+    <h2 class="h4">История отчётов</h2>
+    <p class="text-body-secondary">Чтобы проверить статус отчёта, обновите страницу.</p>
     <div th:if="${page.empty}" class="empty-state rounded-3 border bg-body p-4 text-center">
         <p class="mb-0">Отчётов пока нет.</p>
     </div>
@@ -53,14 +58,17 @@
                 <td th:text="${report.from + ' — ' + report.to}"></td>
                 <td th:text="${dateTimeFormat.format(report.createdAt)}"></td>
                 <td th:text="${report.requestedBy}"></td>
-                <td>
-                    <span class="badge"
-                          th:classappend="${report.status.name() == 'READY'} ? 'text-bg-success' : 'text-bg-secondary'"
-                          th:text="${report.status.name() == 'READY'} ? 'Готов' : report.status"></span>
+                <td th:switch="${report.status.name()}">
+                    <span th:case="'PENDING'" class="badge text-bg-secondary">В очереди</span>
+                    <span th:case="'PROCESSING'" class="badge text-bg-primary">Формируется</span>
+                    <span th:case="'READY'" class="badge"
+                          th:classappend="${report.downloadAvailable ? 'text-bg-success' : 'text-bg-warning'}"
+                          th:text="${report.downloadAvailable ? 'Готов' : 'Файл недоступен'}"></span>
+                    <span th:case="'FAILED'" class="badge text-bg-danger">Не удалось сформировать</span>
                 </td>
-                <td th:text="${report.sizeBytes + ' Б'}"></td>
+                <td th:text="${report.downloadAvailable ? report.sizeBytes + ' Б' : '—'}"></td>
                 <td class="text-end">
-                    <a th:if="${report.status.name() == 'READY'}"
+                    <a th:if="${report.downloadAvailable}"
                        class="btn btn-sm btn-outline-primary"
                        th:href="@{/admin/reports/{id}/download(id=${report.id})}">Скачать CSV</a>
                 </td>
