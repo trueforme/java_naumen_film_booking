@@ -117,6 +117,7 @@ class ReportControllerTests {
         mvc.perform(post("/admin/reports").with(csrf()))
                 .andExpect(redirectedUrl("http://localhost/login"));
         mvc.perform(post("/api/admin/reports").with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/reports/17")).andExpect(status().isUnauthorized());
         verifyNoInteractions(reports);
     }
 
@@ -124,6 +125,7 @@ class ReportControllerTests {
     @WithMockUser(roles = "USER")
     void rejectsRegularUserBeforeCallingService() throws Exception {
         mvc.perform(get("/admin/reports")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/reports/17")).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/reports/17/download")).andExpect(status().isForbidden());
         mvc.perform(post("/admin/reports").with(csrf())).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/reports").with(csrf())).andExpect(status().isForbidden());
@@ -147,6 +149,7 @@ class ReportControllerTests {
                 status,
                 Instant.parse("2030-02-01T10:00:00Z"),
                 null,
-                status == ReportStatus.READY ? 512 : 0);
+                status == ReportStatus.READY ? 512 : 0,
+                status == ReportStatus.READY);
     }
 }

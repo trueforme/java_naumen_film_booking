@@ -1,5 +1,6 @@
 package ru.kinobroni.service;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,7 +12,6 @@ import ru.kinobroni.repository.BookingItemRepository;
 import ru.kinobroni.repository.ReportRepository;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -20,50 +20,53 @@ import java.util.Optional;
 @Service
 public class ReportGenerationService {
 
-    private static final Duration ABANDONED_AFTER = Duration.ofMinutes(5);
-
     private final ReportRepository reports;
     private final BookingItemRepository bookingItems;
     private final AuditEventRepository auditEvents;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
 
     public ReportGenerationService(
             ReportRepository reports,
             BookingItemRepository bookingItems,
             AuditEventRepository auditEvents,
-            Clock clock) {
+            Clock clock,
+            JdbcTemplate jdbc) {
         this.reports = reports;
         this.bookingItems = bookingItems;
         this.auditEvents = auditEvents;
         this.clock = clock;
+        this.jdbc = jdbc;
     }
 
-    @Transactional
+    @Transactional(timeout = 3)
     public Optional<Long> claimNext() {
-        return reports.lockNextPending()
-                .map(
-                        report -> {
-                            report.setStartedAt(clock.instant());
-                            report.setStatus(ReportStatus.PROCESSING);
-                            return report.getId();
-                        });
+        limitPollingWait();
+        return reports.claimNext();
     }
 
     @Transactional(timeout = 120)
     public void generate(long id) {
         // The row lock also prevents recovery from failing a report while CSV is being written.
+        jdbc.execute("SET LOCAL lock_timeout = '500ms'");
         reports.lockProcessing(id).ifPresent(this::generate);
     }
 
-    @Transactional
+    @Transactional(timeout = 3)
     public void fail(long id) {
+        limitPollingWait();
         reports.failProcessing(id, clock.instant());
     }
 
-    @Transactional
+    @Transactional(timeout = 3)
     public void failAbandoned() {
-        Instant now = clock.instant();
-        reports.failAbandoned(now.minus(ABANDONED_AFTER), now);
+        limitPollingWait();
+        reports.failAbandoned();
+    }
+
+    private void limitPollingWait() {
+        jdbc.execute("SET LOCAL lock_timeout = '500ms'");
+        jdbc.execute("SET LOCAL statement_timeout = '2s'");
     }
 
     private void generate(Report report) {

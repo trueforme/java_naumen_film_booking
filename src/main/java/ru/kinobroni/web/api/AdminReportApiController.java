@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import ru.kinobroni.service.ReportNotReadyException;
 import ru.kinobroni.service.ReportService;
@@ -43,9 +43,21 @@ public class AdminReportApiController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public ReportView generate(@RequestBody ReportRequest request, Principal principal) {
-        return reports.enqueueBookingReport(principal.getName(), request.from(), request.to());
+    public ResponseEntity<ReportView> generate(
+            @RequestBody ReportRequest request, Principal principal) {
+        ReportView report =
+                reports.enqueueBookingReport(principal.getName(), request.from(), request.to());
+        var location =
+                ServletUriComponentsBuilder.fromCurrentContextPath()
+                        .path("/api/admin/reports/{id}")
+                        .buildAndExpand(report.id())
+                        .toUri();
+        return ResponseEntity.accepted().location(location).body(report);
+    }
+
+    @GetMapping("/{id}")
+    public ReportView get(@PathVariable long id, Principal principal) {
+        return reports.getReport(principal.getName(), id);
     }
 
     @ExceptionHandler(ReportNotReadyException.class)

@@ -35,7 +35,7 @@ public class Report extends BaseEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "started_at")
+    @Column(name = "started_at", insertable = false, updatable = false)
     private Instant startedAt;
 
     @Column(name = "completed_at")
@@ -74,10 +74,6 @@ public class Report extends BaseEntity {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
-    }
-
-    public void setStartedAt(Instant startedAt) {
-        this.startedAt = startedAt;
     }
 
     public Instant getCompletedAt() {

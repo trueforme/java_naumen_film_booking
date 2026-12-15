@@ -1,9 +1,11 @@
 package ru.kinobroni.service;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import ru.kinobroni.domain.Report;
@@ -11,6 +13,7 @@ import ru.kinobroni.domain.ReportStatus;
 import ru.kinobroni.domain.Role;
 import ru.kinobroni.domain.User;
 import ru.kinobroni.repository.ReportRepository;
+import ru.kinobroni.repository.ReportRepository.ReportMetadataRepository;
 import ru.kinobroni.repository.UserRepository;
 import ru.kinobroni.service.dto.ReportFile;
 import ru.kinobroni.service.dto.ReportView;
@@ -30,7 +33,17 @@ public class ReportService {
     private final UserRepository users;
     private final Clock clock;
 
-    public ReportService(ReportRepository reports, UserRepository users, Clock clock) {
+    private final int queueCapacity;
+
+    public ReportService(
+            ReportRepository reports,
+            UserRepository users,
+            Clock clock,
+            @Value("${reports.queue.capacity:100}") int queueCapacity) {
+        if (queueCapacity < 1) {
+            throw new IllegalArgumentException("reports.queue.capacity must be positive");
+        }
+        this.queueCapacity = queueCapacity;
         this.reports = reports;
         this.users = users;
         this.clock = clock;
@@ -40,14 +53,23 @@ public class ReportService {
     public Page<ReportView> listReports(String actorLogin, int page, int size) {
         requireAdmin(actorLogin);
         validatePage(page, size);
-        return reports.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(page, size))
-                .map(this::toView);
+        return reports.findMetadata(PageRequest.of(page, size)).map(this::toView);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
+    public ReportView getReport(String actorLogin, long reportId) {
+        requireAdmin(actorLogin);
+        return toView(metadata(reportId));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED, timeout = 5)
     public ReportView enqueueBookingReport(String actorLogin, LocalDate from, LocalDate to) {
         validatePeriod(from, to);
         User actor = requireAdmin(actorLogin);
+        reports.lockQueueAdmission();
+        if (reports.countActive() >= queueCapacity) {
+            throw new ReportQueueFullException();
+        }
 
         Report report = new Report();
         report.setRequestedBy(actor);
@@ -55,18 +77,29 @@ public class ReportService {
                 Map.of("type", "bookings", "from", from.toString(), "to", to.toString()));
         report.setStatus(ReportStatus.PENDING);
         report.setCreatedAt(clock.instant());
-        return toView(reports.save(report));
+        return new ReportView(
+                reports.save(report).getId(),
+                actor.getLogin(),
+                from,
+                to,
+                ReportStatus.PENDING,
+                report.getCreatedAt(),
+                null,
+                0,
+                false);
     }
 
     @Transactional(readOnly = true)
     public ReportFile download(String actorLogin, long reportId) {
         requireAdmin(actorLogin);
-        Report report =
-                reports.findWithRequestedByById(reportId)
-                        .orElseThrow(() -> new ReportNotFoundException(reportId));
-        if (report.getStatus() != ReportStatus.READY || report.getContent() == null) {
-            throw new ReportNotReadyException(reportId, report.getStatus());
+        ReportMetadataRepository metadata = metadata(reportId);
+        if (!metadata.getDownloadAvailable()) {
+            throw new ReportNotReadyException(reportId, ReportStatus.valueOf(metadata.getStatus()));
         }
+        Report report =
+                reports.findDownloadableById(reportId)
+                        .orElseThrow(
+                                () -> new ReportNotReadyException(reportId, ReportStatus.READY));
         ReportPeriod period = ReportPeriod.read(report);
         return new ReportFile(
                 "bookings-" + period.from() + "-" + period.to() + ".csv", report.getContent());
@@ -107,16 +140,20 @@ public class ReportService {
         }
     }
 
-    private ReportView toView(Report report) {
-        ReportPeriod period = ReportPeriod.read(report);
+    private ReportMetadataRepository metadata(long id) {
+        return reports.findMetadataById(id).orElseThrow(() -> new ReportNotFoundException(id));
+    }
+
+    private ReportView toView(ReportMetadataRepository report) {
         return new ReportView(
                 report.getId(),
-                report.getRequestedBy().getLogin(),
-                period.from(),
-                period.to(),
-                report.getStatus(),
+                report.getRequestedBy(),
+                LocalDate.parse(report.getPeriodFrom()),
+                LocalDate.parse(report.getPeriodTo()),
+                ReportStatus.valueOf(report.getStatus()),
                 report.getCreatedAt(),
                 report.getCompletedAt(),
-                report.getContent() == null ? 0 : report.getContent().length);
+                report.getSizeBytes(),
+                report.getDownloadAvailable());
     }
 }

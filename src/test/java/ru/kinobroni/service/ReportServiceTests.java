@@ -14,6 +14,7 @@ import ru.kinobroni.domain.ReportStatus;
 import ru.kinobroni.domain.Role;
 import ru.kinobroni.domain.User;
 import ru.kinobroni.repository.ReportRepository;
+import ru.kinobroni.repository.ReportRepository.ReportMetadataRepository;
 import ru.kinobroni.repository.UserRepository;
 
 import java.time.Clock;
@@ -28,7 +29,7 @@ class ReportServiceTests {
 
     private final ReportRepository reports = mock(ReportRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final ReportService service = new ReportService(reports, users, Clock.systemUTC());
+    private final ReportService service = new ReportService(reports, users, Clock.systemUTC(), 100);
 
     @Test
     void rejectsInvalidPeriodBeforeReadingDatabase() {
@@ -55,7 +56,10 @@ class ReportServiceTests {
                 Map.of("type", "bookings", "from", FROM.toString(), "to", TO.toString()));
         report.setStatus(ReportStatus.READY);
         report.setContent(new byte[] {1, 2, 3});
-        when(reports.findWithRequestedByById(17L)).thenReturn(Optional.of(report));
+        ReportMetadataRepository metadata = mock(ReportMetadataRepository.class);
+        when(metadata.getDownloadAvailable()).thenReturn(true);
+        when(reports.findMetadataById(17L)).thenReturn(Optional.of(metadata));
+        when(reports.findDownloadableById(17L)).thenReturn(Optional.of(report));
 
         var file = service.download("admin", 17);
         byte[] firstRead = file.content();

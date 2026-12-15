@@ -415,7 +415,7 @@ paths:
       tags: [Отчёты]
       operationId: listReports
       summary: Получить историю CSV-отчётов всех администраторов
-      description: Сортировка по времени создания, затем по идентификатору, по убыванию.
+      description: Только метаданные, без содержимого CSV. Сортировка по времени создания, затем по идентификатору, по убыванию.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
@@ -435,7 +435,8 @@ paths:
       summary: Поставить CSV-отчёт по бронированиям в очередь
       description: |
         Период применяется ко времени создания бронирований. CSV формируется в фоне.
-        Ответ содержит снимок принятого запроса, а текущий статус доступен в истории отчётов.
+        В CSV попадают данные на момент чтения при генерации, а не постановки задачи.
+        Ответ содержит снимок принятого запроса; текущий статус доступен по `Location`.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -446,6 +447,11 @@ paths:
       responses:
         '202':
           description: Отчёт принят в очередь. В снимке `completedAt` равен `null`, `sizeBytes` равен 0.
+          headers:
+            Location:
+              required: true
+              description: URL получения метаданных отчёта (`GET /api/admin/reports/{id}`).
+              schema: {type: string, format: uri-reference}
           content:
             application/json:
               schema:
@@ -456,10 +462,35 @@ paths:
                       status: {type: string, enum: [PENDING]}
                       completedAt: {type: string, format: date-time, nullable: true, enum: [null]}
                       sizeBytes: {type: integer, format: int32, enum: [0]}
+                      downloadAvailable: {type: boolean, enum: [false]}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: Общий лимит задач `PENDING` и `PROCESSING` исчерпан. Отчёт не поставлен в очередь; запрос можно повторить позже.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminError'}
+  /api/admin/reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Отчёты]
+      operationId: getReport
+      summary: Получить текущий статус CSV-отчёта
+      description: Метаданные сохранённого отчёта без содержимого CSV, независимо от положения в истории.
+      responses:
+        '200':
+          description: Метаданные отчёта.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenWithServiceCheck'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/admin/reports/{id}/download:
     parameters:
@@ -469,6 +500,7 @@ paths:
       operationId: downloadReport
       summary: Скачать готовый CSV-отчёт
       description: |
+        Скачивание возможно только при `downloadAvailable: true`.
         Одна строка CSV на забронированное место с зафиксированной ценой.
         Для неготового отчёта ответ `409` содержит JSON даже при `Accept: text/csv`.
         `Accept: text/csv, application/json` также допускает JSON при других ошибках.
@@ -792,7 +824,7 @@ components:
         to: {type: string, format: date}
     Report:
       type: object
-      required: [id, requestedBy, from, to, status, createdAt, completedAt, sizeBytes]
+      required: [id, requestedBy, from, to, status, createdAt, completedAt, sizeBytes, downloadAvailable]
       properties:
         id: {type: integer, format: int64}
         requestedBy:
@@ -805,7 +837,7 @@ components:
           enum: [PENDING, PROCESSING, READY, FAILED]
           description: |
             `PENDING` — в очереди; `PROCESSING` — формируется;
-            `READY` — доступен для скачивания; `FAILED` — не удалось сформировать.
+            `READY` — обработка завершилась успешно, доступность файла определяется по `downloadAvailable`; `FAILED` — не удалось сформировать.
         createdAt: {type: string, format: date-time}
         completedAt:
           type: string
@@ -817,6 +849,9 @@ components:
           format: int32
           minimum: 0
           description: Размер CSV в байтах, либо 0, если CSV не сохранён.
+        downloadAvailable:
+          type: boolean
+          description: Истина только при статусе `READY` и наличии сохранённого CSV.
     ReportPage:
       allOf:
         - $ref: '#/components/schemas/PageMetadata'

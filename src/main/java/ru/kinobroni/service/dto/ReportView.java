@@ -13,4 +13,5 @@ public record ReportView(
         ReportStatus status,
         Instant createdAt,
         Instant completedAt,
-        int sizeBytes) {}
+        int sizeBytes,
+        boolean downloadAvailable) {}

@@ -8,6 +8,7 @@
     <h1 class="h2">CSV-отчёты по бронированиям</h1>
     <p class="text-body-secondary">
         В отчёт входят бронирования, созданные за выбранные даты. Время в файле указано в UTC.
+        CSV отражает данные на момент формирования, а не постановки в очередь.
     </p>
 
     <form class="card card-body shadow-sm mb-4" th:action="@{/admin/reports}" method="post">
@@ -60,12 +61,14 @@
                 <td th:switch="${report.status.name()}">
                     <span th:case="'PENDING'" class="badge text-bg-secondary">В очереди</span>
                     <span th:case="'PROCESSING'" class="badge text-bg-primary">Формируется</span>
-                    <span th:case="'READY'" class="badge text-bg-success">Готов</span>
+                    <span th:case="'READY'" class="badge"
+                          th:classappend="${report.downloadAvailable ? 'text-bg-success' : 'text-bg-warning'}"
+                          th:text="${report.downloadAvailable ? 'Готов' : 'Файл недоступен'}"></span>
                     <span th:case="'FAILED'" class="badge text-bg-danger">Не удалось сформировать</span>
                 </td>
-                <td th:text="${report.status.name() == 'READY' ? report.sizeBytes + ' Б' : '—'}"></td>
+                <td th:text="${report.downloadAvailable ? report.sizeBytes + ' Б' : '—'}"></td>
                 <td class="text-end">
-                    <a th:if="${report.status.name() == 'READY'}"
+                    <a th:if="${report.downloadAvailable}"
                        class="btn btn-sm btn-outline-primary"
                        th:href="@{/admin/reports/{id}/download(id=${report.id})}">Скачать CSV</a>
                 </td>
