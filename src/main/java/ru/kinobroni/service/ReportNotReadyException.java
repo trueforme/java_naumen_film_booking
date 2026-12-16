@@ -2,6 +2,7 @@ package ru.kinobroni.service;
 
 import ru.kinobroni.domain.ReportStatus;
 
+/** Сообщает, что файл отчёта ещё нельзя скачать из-за его текущего состояния. */
 public class ReportNotReadyException extends IllegalStateException {
 
     public ReportNotReadyException(long reportId, ReportStatus status) {

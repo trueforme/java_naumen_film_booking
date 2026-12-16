@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
+/** Формирует публичный каталог опубликованных фильмов и доступных сеансов. */
 @Service
 public class MovieCatalogService {
 

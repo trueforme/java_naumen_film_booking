@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
+/** Ставит отчёты в очередь и предоставляет их состояние и готовые файлы. */
 @Service
 public class ReportService {
 

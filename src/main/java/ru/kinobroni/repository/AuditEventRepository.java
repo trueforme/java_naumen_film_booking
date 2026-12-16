@@ -11,6 +11,7 @@ import ru.kinobroni.domain.AuditEvent;
 import java.time.Instant;
 import java.util.List;
 
+/** Выполняет запись и курсорное чтение событий аудита. */
 public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
 
     String JOURNAL_ROWS =

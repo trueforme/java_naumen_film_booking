@@ -16,6 +16,7 @@ import ru.kinobroni.service.MovieNotFoundException;
 
 import java.util.Map;
 
+/** Обслуживает страницы публичного каталога и карточки фильма. */
 @Controller
 @RequestMapping("/movies")
 public class MovieCatalogController {

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** Отменяет сеанс, связанные бронирования и уведомляет затронутых пользователей. */
 @Service
 public class ScreeningCancellationService {
 

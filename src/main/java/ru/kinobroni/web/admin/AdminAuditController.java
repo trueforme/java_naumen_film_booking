@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
 
+/** Отображает курсорную ленту событий административного аудита. */
 @Controller
 public class AdminAuditController {
 

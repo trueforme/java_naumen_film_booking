@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+/** Создаёт и отменяет бронирования с защитой от повторных операций и гонок. */
 @Service
 public class BookingService {
 

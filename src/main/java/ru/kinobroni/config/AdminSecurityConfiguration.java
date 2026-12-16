@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
+/** Настраивает авторизацию административных, пользовательских и публичных маршрутов. */
 @Configuration(proxyBeanMethods = false)
 public class AdminSecurityConfiguration {
 

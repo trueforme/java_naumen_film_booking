@@ -10,6 +10,7 @@ import ru.kinobroni.domain.ScreeningSeat;
 import java.util.Collection;
 import java.util.List;
 
+/** Управляет снимками мест, созданными для конкретных сеансов. */
 public interface ScreeningSeatRepository extends JpaRepository<ScreeningSeat, Long> {
 
     @Query(

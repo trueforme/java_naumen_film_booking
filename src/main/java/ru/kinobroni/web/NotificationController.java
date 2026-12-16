@@ -21,6 +21,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
+/** Отображает уведомления пользователя и обрабатывает отметку о прочтении. */
 @Controller
 @RequestMapping("/account/notifications")
 public class NotificationController {

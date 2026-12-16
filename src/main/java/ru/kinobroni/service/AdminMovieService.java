@@ -13,6 +13,7 @@ import ru.kinobroni.service.dto.MovieView;
 
 import java.math.BigDecimal;
 
+/** Управляет фильмами и правилами их публикации в каталоге. */
 @Service
 @Transactional(readOnly = true)
 public class AdminMovieService {

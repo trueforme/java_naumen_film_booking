@@ -13,6 +13,7 @@ import ru.kinobroni.domain.Report;
 import java.time.Instant;
 import java.util.Optional;
 
+/** Управляет очередью отчётов, их метаданными и готовыми файлами. */
 public interface ReportRepository extends JpaRepository<Report, Long> {
 
     String METADATA =
@@ -94,6 +95,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             nativeQuery = true)
     int failAbandoned();
 
+    /** Проекция метаданных отчёта без загрузки двоичного содержимого. */
     interface ReportMetadataRepository {
         long getId();
 

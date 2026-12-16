@@ -18,6 +18,7 @@ import ru.kinobroni.service.dto.ScreeningView;
 import java.math.BigDecimal;
 import java.security.Principal;
 
+/** REST API создания, изменения и отмены сеансов. */
 @RestController
 @RequestMapping("/api/admin/screenings")
 public class AdminScreeningApiController {
@@ -63,6 +64,14 @@ public class AdminScreeningApiController {
                 principal.getName());
     }
 
+    /**
+     * Запрос на изменение сеанса с версией для оптимистической блокировки.
+     *
+     * @param hallId идентификатор зала
+     * @param startsAt время начала
+     * @param price цена
+     * @param expectedVersion ожидаемая версия данных
+     */
     public record EditRequest(
             Long hallId, String startsAt, BigDecimal price, Long expectedVersion) {}
 

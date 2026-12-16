@@ -12,6 +12,7 @@ import ru.kinobroni.service.dto.AuditEventView;
 import java.time.Instant;
 import java.util.List;
 
+/** Предоставляет административный журнал аудита с курсорной пагинацией. */
 @Service
 @Transactional(readOnly = true)
 public class AdminAuditService {
@@ -50,8 +51,19 @@ public class AdminAuditService {
                 row.get("entityId", Long.class));
     }
 
-    /** Исключающая граница: точное время и ID последней показанной строки, не ID объекта. */
+    /**
+     * Исключающая граница: точное время и ID последней показанной строки, не ID объекта.
+     *
+     * @param createdAt время создания
+     * @param id идентификатор
+     */
     public record Cursor(Instant createdAt, long id) {}
 
+    /**
+     * Страница журнала и курсор следующей страницы, если она существует.
+     *
+     * @param rows строки представления
+     * @param next курсор следующей страницы или {@code null}
+     */
     public record JournalPage(List<AuditEventView> rows, Cursor next) {}
 }

@@ -38,6 +38,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
+/** Управляет расписанием сеансов, проверяя зал, фильм и временные конфликты. */
 @Service
 @Transactional(readOnly = true)
 public class AdminScreeningService {
@@ -401,7 +402,19 @@ public class AdminScreeningService {
                 screening.getVersion());
     }
 
+    /**
+     * Идентификатор и подпись элемента выпадающего списка.
+     *
+     * @param id идентификатор
+     * @param label отображаемая подпись
+     */
     public record Option(long id, String label) {}
 
+    /**
+     * Доступные фильмы и залы для формы создания сеанса.
+     *
+     * @param movies доступные фильмы
+     * @param halls доступные залы
+     */
     public record CreationOptions(List<Option> movies, List<Option> halls) {}
 }

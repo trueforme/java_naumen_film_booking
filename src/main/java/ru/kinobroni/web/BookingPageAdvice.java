@@ -13,6 +13,7 @@ import ru.kinobroni.service.ScreeningNotFoundException;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
+/** Добавляет общие атрибуты и обработку ошибок на страницах бронирования. */
 @ControllerAdvice(
         assignableTypes = {ScreeningSeatsController.class, AccountBookingController.class})
 public class BookingPageAdvice {

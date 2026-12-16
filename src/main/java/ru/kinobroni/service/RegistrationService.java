@@ -13,6 +13,7 @@ import ru.kinobroni.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
+/** Регистрирует пользователя после нормализации логина и хеширования пароля. */
 @Service
 public class RegistrationService {
 

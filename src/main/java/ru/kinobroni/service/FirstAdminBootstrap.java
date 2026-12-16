@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.kinobroni.domain.Role;
 import ru.kinobroni.repository.UserRepository;
 
+/** При запуске создаёт первого администратора из переменных окружения, если это нужно. */
 @Component
 public class FirstAdminBootstrap implements ApplicationRunner {
 

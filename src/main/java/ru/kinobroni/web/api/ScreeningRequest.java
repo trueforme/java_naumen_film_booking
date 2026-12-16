@@ -7,6 +7,14 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 
+/**
+ * Запрос на создание сеанса с началом в формате ISO 8601.
+ *
+ * @param movieId идентификатор фильма
+ * @param hallId идентификатор зала
+ * @param startsAt время начала
+ * @param price цена
+ */
 public record ScreeningRequest(Long movieId, Long hallId, String startsAt, BigDecimal price) {
 
     public Instant startInstant() {

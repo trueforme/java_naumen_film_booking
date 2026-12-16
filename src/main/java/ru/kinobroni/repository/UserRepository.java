@@ -7,6 +7,7 @@ import ru.kinobroni.domain.User;
 
 import java.util.Optional;
 
+/** Выполняет поиск пользователей по нормализованному логину и роли. */
 public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByLogin(String login);

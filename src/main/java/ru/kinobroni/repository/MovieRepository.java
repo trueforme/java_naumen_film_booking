@@ -13,6 +13,7 @@ import ru.kinobroni.domain.Movie;
 
 import java.util.Optional;
 
+/** Выполняет поиск фильмов для каталога и административного интерфейса. */
 public interface MovieRepository extends JpaRepository<Movie, Long> {
 
     Page<Movie> findAllByPublishedTrueOrderByTitleAscIdAsc(Pageable pageable);

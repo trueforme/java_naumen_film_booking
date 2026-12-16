@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import ru.kinobroni.repository.UserRepository;
 
+/** Загружает учётные записи Spring Security из базы данных. */
 @Service
 public class DatabaseUserDetailsService implements UserDetailsService {
 
